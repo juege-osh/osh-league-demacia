@@ -1,8 +1,8 @@
-import js from '@eslint/js';
-import pluginVue from 'eslint-plugin-vue';
-import tseslint from 'typescript-eslint';
+const js = require('@eslint/js');
+const pluginVue = require('eslint-plugin-vue');
+const tseslint = require('typescript-eslint');
 
-export default [
+module.exports = [
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...pluginVue.configs['flat/recommended'],
@@ -19,6 +19,19 @@ export default [
     },
   },
   {
-    ignores: ['dist/**', 'node_modules/**', 'coverage/**'],
+    ignores: ['dist/**', 'node_modules/**', 'coverage/**', '**/*.tsbuildinfo'],
+  },
+  {
+    files: ['eslint.config.js'],
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: {
+        module: 'readonly',
+        require: 'readonly',
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+    },
   },
 ];

@@ -3,5 +3,6 @@ dist
 .DS_Store
 coverage
 *.log
+*.tsbuildinfo
 apps/desktop/dist
 apps/renderer/dist

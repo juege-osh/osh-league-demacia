@@ -1,7 +1,6 @@
 {
   "name": "league-demacia",
   "private": true,
-  "type": "module",
   "version": "0.1.0",
   "workspaces": [
     "apps/*",
@@ -11,7 +10,7 @@
     "dev": "npm run dev -w apps/desktop",
     "build": "npm run build --workspaces",
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.base.json --noEmit",
+    "typecheck": "tsc -b --noEmit apps/desktop apps/renderer",
     "test": "vitest run"
   },
   "devDependencies": {
