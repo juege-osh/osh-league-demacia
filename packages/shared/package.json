@@ -1,0 +1,5 @@
+{
+  "name": "@league-demacia/shared",
+  "private": true,
+  "type": "module"
+}
