@@ -1,0 +1,9 @@
+{
+  "name": "@league-demacia/desktop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build"
+  }
+}

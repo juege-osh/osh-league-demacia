@@ -1,0 +1,5 @@
+{
+  "name": "@league-demacia/renderer",
+  "private": true,
+  "type": "module"
+}
