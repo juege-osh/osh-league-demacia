@@ -1,12 +1,22 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
+  type AcceptReadyCheckResultDto,
   ipcChannels,
   type AppInfoDto,
   type AppSettings,
+  type CurrentSummonerDto,
+  type GameflowPhaseDto,
   type LeagueClientStatusDto,
   type LeagueDashboardSnapshotDto,
+  type ReadyCheckStateDto,
   type Result,
 } from '@league-demacia/shared';
+
+interface AutomationStatus {
+  autoAcceptEnabled: boolean;
+  lastAction: string | null;
+  lastError: string | null;
+}
 
 export interface LeagueDemaciaBridge {
   getAppInfo: () => Promise<Result<AppInfoDto>>;
@@ -14,6 +24,12 @@ export interface LeagueDemaciaBridge {
   setSettings: (settings: AppSettings) => Promise<Result<AppSettings>>;
   getLeagueClientStatus: () => Promise<Result<LeagueClientStatusDto>>;
   getLeagueDashboardSnapshot: () => Promise<Result<LeagueDashboardSnapshotDto>>;
+  getCurrentSummoner: () => Promise<Result<CurrentSummonerDto | null>>;
+  getGameflowPhase: () => Promise<Result<GameflowPhaseDto>>;
+  getReadyCheckState: () => Promise<Result<ReadyCheckStateDto>>;
+  acceptReadyCheck: () => Promise<Result<AcceptReadyCheckResultDto>>;
+  getAutomationStatus: () => Promise<Result<AutomationStatus>>;
+  setAutoAcceptEnabled: (enabled: boolean) => Promise<Result<AutomationStatus>>;
 }
 
 const api: LeagueDemaciaBridge = {
@@ -24,6 +40,18 @@ const api: LeagueDemaciaBridge = {
     ipcRenderer.invoke(ipcChannels.leagueGetClientStatus),
   getLeagueDashboardSnapshot: () =>
     ipcRenderer.invoke(ipcChannels.leagueGetDashboardSnapshot),
+  getCurrentSummoner: () =>
+    ipcRenderer.invoke(ipcChannels.leagueGetCurrentSummoner),
+  getGameflowPhase: () =>
+    ipcRenderer.invoke(ipcChannels.leagueGetGameflowPhase),
+  getReadyCheckState: () =>
+    ipcRenderer.invoke(ipcChannels.leagueGetReadyCheckState),
+  acceptReadyCheck: () =>
+    ipcRenderer.invoke(ipcChannels.leagueAcceptReadyCheck),
+  getAutomationStatus: () =>
+    ipcRenderer.invoke(ipcChannels.leagueGetAutomationStatus),
+  setAutoAcceptEnabled: (enabled) =>
+    ipcRenderer.invoke(ipcChannels.leagueSetAutoAcceptEnabled, enabled),
 };
 
 contextBridge.exposeInMainWorld('leagueDemacia', api);

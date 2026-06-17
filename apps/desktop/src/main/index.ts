@@ -18,6 +18,7 @@ function openMainWindow() {
 
 app.whenReady().then(() => {
   registerIpcHandlers(container);
+  container.autoAcceptLoop.start();
   openMainWindow();
 
   app.on('activate', () => {
@@ -28,6 +29,7 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
+  container.autoAcceptLoop.stop();
   if (process.platform !== 'darwin') {
     app.quit();
   }

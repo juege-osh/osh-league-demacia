@@ -4,6 +4,8 @@ export const ipcChannels = {
   configSet: 'config:set',
   leagueGetClientStatus: 'league:getClientStatus',
   leagueGetDashboardSnapshot: 'league:getDashboardSnapshot',
+  leagueGetCurrentSummoner: 'league:getCurrentSummoner',
+  leagueGetGameflowPhase: 'league:getGameflowPhase',
   leagueGetReadyCheckState: 'league:getReadyCheckState',
   leagueAcceptReadyCheck: 'league:acceptReadyCheck',
   leagueGetAutomationStatus: 'league:getAutomationStatus',

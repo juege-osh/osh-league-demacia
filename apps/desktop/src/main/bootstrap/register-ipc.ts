@@ -49,4 +49,29 @@ export function registerIpcHandlers(
     ipcChannels.leagueGetDashboardSnapshot,
     () => handleIpc(() => container.dashboardService.getSnapshot()),
   );
+  ipcMain.handle(
+    ipcChannels.leagueGetCurrentSummoner,
+    () => handleIpc(() => container.leagueClientProvider.getCurrentSummoner()),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueGetGameflowPhase,
+    () => handleIpc(() => container.leagueClientProvider.getGameflowPhase()),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueGetReadyCheckState,
+    () => handleIpc(() => container.leagueClientProvider.getReadyCheckState()),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueAcceptReadyCheck,
+    () => handleIpc(() => container.leagueClientProvider.acceptReadyCheck()),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueGetAutomationStatus,
+    () => handleIpc(() => container.automationState.getStatus()),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueSetAutoAcceptEnabled,
+    (_event, enabled: boolean) =>
+      handleIpc(() => container.automationState.setAutoAcceptEnabled(enabled)),
+  );
 }
