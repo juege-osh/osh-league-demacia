@@ -5,16 +5,16 @@
       <p class="quick-panel__description">{{ description }}</p>
     </header>
 
-    <ul class="quick-panel__list">
-      <li v-for="item in items" :key="item">{{ item }}</li>
-    </ul>
+    <RouterLink class="quick-panel__link" :to="route">Open module</RouterLink>
   </section>
 </template>
 
 <script setup lang="ts">
+import { RouterLink } from 'vue-router';
+
 defineProps<{
   title: string;
   description: string;
-  items: string[];
+  route: string;
 }>();
 </script>

@@ -1,8 +1,8 @@
 <template>
   <article class="status-card" :class="toneClass">
-    <p class="status-card__label">{{ label }}</p>
-    <h2 class="status-card__value">{{ value }}</h2>
-    <p class="status-card__description">{{ description }}</p>
+    <p class="status-card__label">{{ title }}</p>
+    <h2 class="status-card__value">{{ state }}</h2>
+    <p class="status-card__description">{{ message }}</p>
   </article>
 </template>
 
@@ -11,9 +11,9 @@ import { computed } from 'vue';
 
 const props = withDefaults(
   defineProps<{
-    label: string;
-    value: string;
-    description: string;
+    title: string;
+    state: string;
+    message: string;
     tone?: 'default' | 'accent';
   }>(),
   {

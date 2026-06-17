@@ -6,8 +6,19 @@
     "types": ["vite/client"],
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      "@league-demacia/shared": ["../../packages/shared/src/index.ts"],
+      "@league-demacia/platform": ["../../packages/platform/src/index.ts"],
+      "@league-demacia/lol-core": ["../../packages/lol-core/src/index.ts"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", "vite.config.ts"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.d.ts",
+    "src/**/*.vue",
+    "vite.config.ts",
+    "../../packages/shared/src/**/*.ts",
+    "../../packages/platform/src/**/*.ts",
+    "../../packages/lol-core/src/**/*.ts"
+  ]
 }

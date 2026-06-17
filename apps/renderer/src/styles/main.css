@@ -209,6 +209,19 @@ a {
   padding: 22px;
 }
 
+.quick-panel__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  padding: 10px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
 .status-card--accent {
   border-color: var(--border-strong);
   background:
@@ -244,6 +257,70 @@ a {
 
 .quick-panel__list li + li {
   margin-top: 10px;
+}
+
+.settings-view,
+.debug-view {
+  min-height: auto;
+}
+
+.settings-form,
+.debug-grid {
+  display: grid;
+  gap: 18px;
+}
+
+.settings-field {
+  display: grid;
+  gap: 10px;
+}
+
+.settings-field span {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.settings-field select {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: rgba(6, 12, 22, 0.82);
+  color: var(--text-primary);
+}
+
+.settings-field--toggle {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.settings-submit {
+  width: fit-content;
+  padding: 12px 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, rgba(201, 164, 92, 0.24), rgba(201, 164, 92, 0.14));
+  color: var(--text-primary);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.debug-card {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: rgba(8, 15, 28, 0.72);
+}
+
+.debug-card h2 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+}
+
+.debug-card pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-secondary);
 }
 
 @media (max-width: 1080px) {
