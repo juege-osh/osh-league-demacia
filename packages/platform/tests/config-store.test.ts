@@ -17,4 +17,30 @@ describe('config store', () => {
       compactMode: false,
     });
   });
+
+  it('does not expose mutable internal state', async () => {
+    const initialSettings = {
+      autoLaunchEnabled: false,
+      preferredRegion: 'GLOBAL',
+      compactMode: false,
+    };
+    const store = createInMemoryConfigStore(initialSettings);
+
+    initialSettings.preferredRegion = 'CN';
+
+    await expect(store.get()).resolves.toEqual({
+      autoLaunchEnabled: false,
+      preferredRegion: 'GLOBAL',
+      compactMode: false,
+    });
+
+    const storedSettings = await store.get();
+    storedSettings.compactMode = true;
+
+    await expect(store.get()).resolves.toEqual({
+      autoLaunchEnabled: false,
+      preferredRegion: 'GLOBAL',
+      compactMode: false,
+    });
+  });
 });

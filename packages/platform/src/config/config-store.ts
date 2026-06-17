@@ -6,6 +6,10 @@ const defaultSettings: AppSettings = {
   compactMode: false,
 };
 
+function cloneSettings(settings: AppSettings): AppSettings {
+  return { ...settings };
+}
+
 export interface ConfigStore {
   get(): Promise<AppSettings>;
   set(settings: AppSettings): Promise<AppSettings>;
@@ -14,15 +18,15 @@ export interface ConfigStore {
 export function createInMemoryConfigStore(
   initial: AppSettings = defaultSettings,
 ): ConfigStore {
-  let current = initial;
+  let current = cloneSettings(initial);
 
   return {
     async get() {
-      return current;
+      return cloneSettings(current);
     },
     async set(settings) {
-      current = settings;
-      return current;
+      current = cloneSettings(settings);
+      return cloneSettings(current);
     },
   };
 }
