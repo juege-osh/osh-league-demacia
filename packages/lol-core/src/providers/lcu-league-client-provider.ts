@@ -1,10 +1,12 @@
 import { request as httpsRequest } from 'node:https';
 import {
+  type AcceptReadyCheckResultDto,
   createAppError,
   err,
   ok,
   type CurrentSummonerDto,
   type GameflowPhaseDto,
+  type ReadyCheckStateDto,
   type Result,
 } from '@league-demacia/shared';
 import type {
@@ -21,8 +23,18 @@ interface CurrentSummonerPayload {
   summonerLevel: number;
 }
 
+interface ReadyCheckPayload {
+  state: string;
+  playerResponse: string;
+  timer: number;
+}
+
 export interface LcuRequest {
-  <T>(lockfile: LeagueLockfileInfo, path: string): Promise<T>;
+  <T>(
+    lockfile: LeagueLockfileInfo,
+    path: string,
+    method?: 'GET' | 'POST',
+  ): Promise<T>;
 }
 
 export function createLcuLeagueClientProvider(
@@ -139,12 +151,79 @@ export function createLcuLeagueClientProvider(
         );
       }
     },
+
+    async getReadyCheckState() {
+      const lockfile = await lockfileReader.read();
+      if (!lockfile.ok) {
+        return err(lockfile.error);
+      }
+
+      try {
+        const payload = await request<unknown>(
+          lockfile.data,
+          '/lol-matchmaking/v1/ready-check',
+        );
+
+        if (!isReadyCheckPayload(payload)) {
+          return err(
+            createAppError(
+              'LEAGUE_READY_CHECK_INVALID',
+              'Ready check payload is invalid.',
+              payload,
+            ),
+          );
+        }
+
+        const result: ReadyCheckStateDto = {
+          state: payload.state,
+          playerResponse: payload.playerResponse,
+          timer: payload.timer,
+        };
+
+        return ok(result);
+      } catch (error) {
+        return err(
+          createAppError(
+            'LEAGUE_READY_CHECK_REQUEST_FAILED',
+            'Failed to fetch ready check state from League Client.',
+            toErrorDetails(error),
+          ),
+        );
+      }
+    },
+
+    async acceptReadyCheck() {
+      const lockfile = await lockfileReader.read();
+      if (!lockfile.ok) {
+        return err(lockfile.error);
+      }
+
+      try {
+        await request<unknown>(
+          lockfile.data,
+          '/lol-matchmaking/v1/ready-check/accept',
+          'POST',
+        );
+
+        const result: AcceptReadyCheckResultDto = { accepted: true };
+        return ok(result);
+      } catch (error) {
+        return err(
+          createAppError(
+            'LEAGUE_READY_CHECK_ACCEPT_FAILED',
+            'Failed to accept ready check from League Client.',
+            toErrorDetails(error),
+          ),
+        );
+      }
+    },
   };
 }
 
 async function requestLcu<T>(
   lockfile: LeagueLockfileInfo,
   path: string,
+  method: 'GET' | 'POST' = 'GET',
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const req = httpsRequest(
@@ -153,7 +232,7 @@ async function requestLcu<T>(
         hostname: '127.0.0.1',
         port: lockfile.port,
         path,
-        method: 'GET',
+        method,
         rejectUnauthorized: false,
         headers: {
           Authorization: `Basic ${Buffer.from(`riot:${lockfile.password}`).toString('base64')}`,
@@ -238,6 +317,20 @@ function isCurrentSummonerPayload(value: unknown): value is CurrentSummonerPaylo
     typeof payload.puuid === 'string' &&
     typeof payload.profileIconId === 'number' &&
     typeof payload.summonerLevel === 'number'
+  );
+}
+
+function isReadyCheckPayload(value: unknown): value is ReadyCheckPayload {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+
+  const payload = value as Record<string, unknown>;
+
+  return (
+    typeof payload.state === 'string' &&
+    typeof payload.playerResponse === 'string' &&
+    typeof payload.timer === 'number'
   );
 }
 

@@ -15,5 +15,15 @@ export function createMockLeagueClientProvider(): LeagueClientProvider {
     async getGameflowPhase() {
       return ok({ phase: 'None' });
     },
+    async getReadyCheckState() {
+      return ok({
+        state: 'None',
+        playerResponse: 'None',
+        timer: 0,
+      });
+    },
+    async acceptReadyCheck() {
+      return ok({ accepted: true });
+    },
   };
 }

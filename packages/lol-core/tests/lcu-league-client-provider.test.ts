@@ -44,4 +44,49 @@ describe('createLcuLeagueClientProvider', () => {
 
     expect(result.ok).toBe(true);
   });
+
+  it('maps ready check payloads', async () => {
+    const lockfileReader = {
+      read: vi.fn().mockResolvedValue(
+        ok({
+          processName: 'LeagueClientUx',
+          path: 'C:/lockfile',
+          port: 2999,
+          password: 'secret',
+          protocol: 'https',
+        }),
+      ),
+    };
+
+    const request = vi.fn().mockResolvedValue({
+      state: 'InProgress',
+      playerResponse: 'None',
+      timer: 7,
+    });
+
+    const provider = createLcuLeagueClientProvider(lockfileReader, request);
+    const result = await provider.getReadyCheckState();
+
+    expect(result.ok).toBe(true);
+  });
+
+  it('accepts a ready check', async () => {
+    const lockfileReader = {
+      read: vi.fn().mockResolvedValue(
+        ok({
+          processName: 'LeagueClientUx',
+          path: 'C:/lockfile',
+          port: 2999,
+          password: 'secret',
+          protocol: 'https',
+        }),
+      ),
+    };
+
+    const request = vi.fn().mockResolvedValue(null);
+    const provider = createLcuLeagueClientProvider(lockfileReader, request);
+    const result = await provider.acceptReadyCheck();
+
+    expect(result.ok).toBe(true);
+  });
 });
