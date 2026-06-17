@@ -1,26 +1,52 @@
 import { ipcMain } from 'electron';
-import { ipcChannels, ok } from '@league-demacia/shared';
+import {
+  createAppError,
+  err,
+  ipcChannels,
+  ok,
+  type Result,
+} from '@league-demacia/shared';
 
 import type { createServiceContainer } from './service-container';
+
+function normalizeError(error: unknown) {
+  if (error instanceof Error) {
+    return createAppError('IPC_HANDLER_ERROR', error.message, {
+      name: error.name,
+    });
+  }
+
+  return createAppError('IPC_HANDLER_ERROR', 'Unknown IPC handler error', error);
+}
+
+async function handleIpc<T>(operation: () => Promise<T> | T): Promise<Result<T>> {
+  try {
+    return ok(await operation());
+  } catch (error) {
+    return err(normalizeError(error));
+  }
+}
 
 export function registerIpcHandlers(
   container: ReturnType<typeof createServiceContainer>,
 ) {
-  ipcMain.handle(ipcChannels.appGetInfo, async () => ok(container.appInfo));
+  ipcMain.handle(ipcChannels.appGetInfo, () =>
+    handleIpc(() => container.appInfo),
+  );
   ipcMain.handle(
     ipcChannels.configGet,
-    async () => ok(await container.configStore.get()),
+    () => handleIpc(() => container.configStore.get()),
   );
   ipcMain.handle(
     ipcChannels.configSet,
-    async (_event, settings) => ok(await container.configStore.set(settings)),
+    (_event, settings) => handleIpc(() => container.configStore.set(settings)),
   );
   ipcMain.handle(
     ipcChannels.leagueGetClientStatus,
-    async () => ok(await container.leagueClientProvider.getClientStatus()),
+    () => handleIpc(() => container.leagueClientProvider.getClientStatus()),
   );
   ipcMain.handle(
     ipcChannels.leagueGetDashboardSnapshot,
-    async () => ok(await container.dashboardService.getSnapshot()),
+    () => handleIpc(() => container.dashboardService.getSnapshot()),
   );
 }
