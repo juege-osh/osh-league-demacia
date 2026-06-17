@@ -49,7 +49,8 @@
         {{ searchedError }}
       </p>
       <p v-else>
-        输入精确 Riot ID 查询其他用户最近战绩。
+        输入精确 Riot ID 查询其他用户最近战绩。若提示配置缺失，请先设置
+        `RIOT_API_KEY`。
       </p>
     </section>
 

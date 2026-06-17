@@ -36,6 +36,10 @@
         <h2>Current Match History</h2>
         <pre>{{ matchHistoryJson }}</pre>
       </article>
+      <article class="debug-card">
+        <h2>Searched Match History</h2>
+        <pre>{{ searchedMatchHistoryJson }}</pre>
+      </article>
     </div>
   </section>
 </template>
@@ -81,6 +85,17 @@ const automationJson = computed(() =>
 
 const matchHistoryJson = computed(() =>
   JSON.stringify(leagueStore.matchHistoryResult, null, 2),
+);
+
+const searchedMatchHistoryJson = computed(() =>
+  JSON.stringify(
+    {
+      searchedSummoner: leagueStore.searchedSummoner,
+      searchedMatchHistoryResult: leagueStore.searchedMatchHistoryResult,
+    },
+    null,
+    2,
+  ),
 );
 
 onMounted(async () => {
