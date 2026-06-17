@@ -7,6 +7,7 @@ import {
   type MatchHistoryDto,
   type MatchHistoryEntryDto,
   type ReadyCheckStateDto,
+  type RiotIdSummonerDto,
 } from '@league-demacia/shared';
 import type {
   LeagueLockfileInfo,
@@ -54,9 +55,14 @@ export interface LcuRequest {
   ): Promise<T>;
 }
 
+export interface RiotAccountRequest {
+  (gameName: string, tagLine: string, region: string): Promise<RiotIdSummonerDto>;
+}
+
 export function createLcuLeagueClientProvider(
   lockfileReader: LeagueLockfileReader,
   request: LcuRequest = requestLcu,
+  requestRiotAccount: RiotAccountRequest = requestRiotAccountApi,
 ): LeagueClientProvider {
   return {
     async getClientStatus() {
@@ -283,7 +289,26 @@ export function createLcuLeagueClientProvider(
         return err(
           createAppError(
             'LEAGUE_MATCH_HISTORY_REQUEST_FAILED',
-            'Failed to fetch current summoner match history from League Client.',
+            'Failed to fetch match history from League Client.',
+            toErrorDetails(error),
+          ),
+        );
+      }
+    },
+
+    async resolveSummonerByRiotId(
+      gameName: string,
+      tagLine: string,
+      region: string,
+    ) {
+      try {
+        const result = await requestRiotAccount(gameName, tagLine, region);
+        return ok(result);
+      } catch (error) {
+        return err(
+          createAppError(
+            'LEAGUE_SUMMONER_LOOKUP_FAILED',
+            'Failed to resolve summoner by Riot ID.',
             toErrorDetails(error),
           ),
         );
@@ -408,6 +433,107 @@ function isReadyCheckPayload(value: unknown): value is ReadyCheckPayload {
 
 function isMatchHistoryPayload(value: unknown): value is MatchHistoryPayload {
   return Boolean(value && typeof value === 'object');
+}
+
+async function requestRiotAccountApi(
+  gameName: string,
+  tagLine: string,
+  region: string,
+): Promise<RiotIdSummonerDto> {
+  const apiKey = process.env.RIOT_API_KEY;
+
+  if (!apiKey) {
+    throw createAppError(
+      'RIOT_API_KEY_MISSING',
+      'RIOT_API_KEY is required to resolve Riot ID lookups.',
+    );
+  }
+
+  const routing = toRegionalRouting(region);
+  if (!routing) {
+    throw createAppError(
+      'LEAGUE_RIOT_REGION_UNSUPPORTED',
+      `Unsupported region for Riot ID lookup: ${region}`,
+    );
+  }
+
+  const response = await fetch(
+    `https://${routing}.api.riotgames.com/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(gameName)}/${encodeURIComponent(tagLine)}`,
+    {
+      headers: {
+        'X-Riot-Token': apiKey,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    throw createAppError(
+      response.status === 404
+        ? 'LEAGUE_SUMMONER_NOT_FOUND'
+        : 'LEAGUE_SUMMONER_LOOKUP_FAILED',
+      `Riot ID lookup failed with status ${response.status}.`,
+      {
+        gameName,
+        tagLine,
+        region,
+        status: response.status,
+      },
+    );
+  }
+
+  const payload = (await response.json()) as {
+    gameName?: string;
+    tagLine?: string;
+    puuid?: string;
+  };
+
+  if (
+    typeof payload.gameName !== 'string' ||
+    typeof payload.tagLine !== 'string' ||
+    typeof payload.puuid !== 'string'
+  ) {
+    throw createAppError(
+      'LEAGUE_SUMMONER_LOOKUP_INVALID',
+      'Riot ID lookup payload is invalid.',
+      payload,
+    );
+  }
+
+  return {
+    gameName: payload.gameName,
+    tagLine: payload.tagLine,
+    puuid: payload.puuid,
+  };
+}
+
+function toRegionalRouting(
+  region: string,
+): 'americas' | 'europe' | 'asia' | 'sea' | null {
+  const normalized = region.trim().toUpperCase();
+
+  if (
+    ['NA', 'NA1', 'BR', 'BR1', 'LAN', 'LA1', 'LAS', 'LA2'].includes(normalized)
+  ) {
+    return 'americas';
+  }
+
+  if (
+    ['EUW', 'EUW1', 'EUNE', 'EUN1', 'TR', 'TR1', 'RU'].includes(normalized)
+  ) {
+    return 'europe';
+  }
+
+  if (['KR', 'JP', 'JP1'].includes(normalized)) {
+    return 'asia';
+  }
+
+  if (
+    ['OCE', 'OC1', 'PH', 'PH2', 'SG', 'SG2', 'TH', 'TH2', 'TW', 'TW2', 'VN', 'VN2'].includes(normalized)
+  ) {
+    return 'sea';
+  }
+
+  return null;
 }
 
 function getErrorMessage(error: unknown, fallbackMessage: string): string {

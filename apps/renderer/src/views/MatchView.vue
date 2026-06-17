@@ -12,8 +12,44 @@
 
     <section class="debug-card match-search-placeholder">
       <h2>查询其他用户</h2>
-      <p>
-        下一阶段开放。当前版本仅支持查看当前登录用户最近战绩。
+      <form
+        class="match-search-form"
+        @submit.prevent="search"
+      >
+        <input
+          v-model="searchInput"
+          class="match-search-input"
+          placeholder="例如 Summoner#KR1"
+          type="text"
+        >
+        <button
+          class="settings-submit"
+          type="submit"
+        >
+          查询
+        </button>
+      </form>
+
+      <ul
+        v-if="searchedEntries.length > 0"
+        class="match-history-list"
+      >
+        <li
+          v-for="entry in searchedEntries"
+          :key="`${searchedSummoner ?? 'searched'}-${entry.matchId}`"
+          class="match-history-item"
+        >
+          <strong>{{ entry.championName }}</strong>
+          <span>{{ entry.queueType }}</span>
+          <span>{{ entry.kills }}/{{ entry.deaths }}/{{ entry.assists }}</span>
+          <span>{{ entry.win ? 'Win' : 'Loss' }}</span>
+        </li>
+      </ul>
+      <p v-else-if="searchedError">
+        {{ searchedError }}
+      </p>
+      <p v-else>
+        输入精确 Riot ID 查询其他用户最近战绩。
       </p>
     </section>
 
@@ -42,15 +78,34 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
 import { useLeagueStore } from '@/stores/league';
 
 const leagueStore = useLeagueStore();
+const searchInput = ref('');
 
 const entries = computed(() =>
   leagueStore.matchHistoryResult?.ok ? leagueStore.matchHistoryResult.data.entries : [],
 );
+
+const searchedEntries = computed(() =>
+  leagueStore.searchedMatchHistoryResult?.ok
+    ? leagueStore.searchedMatchHistoryResult.data.entries
+    : [],
+);
+
+const searchedError = computed(() =>
+  leagueStore.searchedMatchHistoryResult && !leagueStore.searchedMatchHistoryResult.ok
+    ? leagueStore.searchedMatchHistoryResult.error.message
+    : '',
+);
+
+const searchedSummoner = computed(() => leagueStore.searchedSummoner);
+
+async function search() {
+  await leagueStore.searchMatchHistoryByRiotId(searchInput.value.trim());
+}
 
 onMounted(async () => {
   await leagueStore.hydrate();

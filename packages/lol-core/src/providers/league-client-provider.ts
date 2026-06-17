@@ -5,6 +5,7 @@ import type {
   LeagueClientStatusDto,
   MatchHistoryDto,
   ReadyCheckStateDto,
+  RiotIdSummonerDto,
   Result,
 } from '@league-demacia/shared';
 
@@ -15,4 +16,9 @@ export interface LeagueClientProvider {
   getReadyCheckState(): Promise<Result<ReadyCheckStateDto>>;
   acceptReadyCheck(): Promise<Result<AcceptReadyCheckResultDto>>;
   getMatchHistoryByPuuid(puuid: string): Promise<Result<MatchHistoryDto>>;
+  resolveSummonerByRiotId(
+    gameName: string,
+    tagLine: string,
+    region: string,
+  ): Promise<Result<RiotIdSummonerDto>>;
 }

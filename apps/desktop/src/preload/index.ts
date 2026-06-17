@@ -32,6 +32,10 @@ export interface LeagueDemaciaBridge {
   getAutomationStatus: () => Promise<Result<AutomationStatus>>;
   setAutoAcceptEnabled: (enabled: boolean) => Promise<Result<AutomationStatus>>;
   getCurrentSummonerMatchHistory: () => Promise<Result<MatchHistoryDto>>;
+  getSummonerMatchHistoryByRiotId: (
+    gameName: string,
+    tagLine: string,
+  ) => Promise<Result<MatchHistoryDto>>;
 }
 
 const api: LeagueDemaciaBridge = {
@@ -56,6 +60,11 @@ const api: LeagueDemaciaBridge = {
     ipcRenderer.invoke(ipcChannels.leagueSetAutoAcceptEnabled, enabled),
   getCurrentSummonerMatchHistory: () =>
     ipcRenderer.invoke(ipcChannels.leagueGetCurrentSummonerMatchHistory),
+  getSummonerMatchHistoryByRiotId: (gameName, tagLine) =>
+    ipcRenderer.invoke(
+      ipcChannels.leagueGetSummonerMatchHistoryByRiotId,
+      { gameName, tagLine },
+    ),
 };
 
 contextBridge.exposeInMainWorld('leagueDemacia', api);

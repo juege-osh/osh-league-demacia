@@ -30,5 +30,17 @@ export function createMockLeagueClientProvider(): LeagueClientProvider {
         entries: [],
       });
     },
+    async resolveSummonerByRiotId(
+      gameName: string,
+      tagLine: string,
+      region: string,
+    ) {
+      void region;
+      return ok({
+        gameName,
+        tagLine,
+        puuid: 'mock-puuid',
+      });
+    },
   };
 }

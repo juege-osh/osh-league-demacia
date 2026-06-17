@@ -78,4 +78,15 @@ export function registerIpcHandlers(
     ipcChannels.leagueGetCurrentSummonerMatchHistory,
     () => handleIpc(() => container.matchHistoryService.getCurrentSummonerMatchHistory()),
   );
+  ipcMain.handle(
+    ipcChannels.leagueGetSummonerMatchHistoryByRiotId,
+    (_event, payload: { gameName: string; tagLine: string }) =>
+      handleIpc(() =>
+        container.matchHistoryService.getSummonerMatchHistoryByRiotId(
+          payload.gameName,
+          payload.tagLine,
+          'KR',
+        ),
+      ),
+  );
 }

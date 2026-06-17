@@ -35,6 +35,8 @@ export const useLeagueStore = defineStore('league', {
     gameflowResult: null as Result<GameflowPhaseDto> | null,
     readyCheckResult: null as Result<ReadyCheckStateDto> | null,
     matchHistoryResult: null as Result<MatchHistoryDto> | null,
+    searchedMatchHistoryResult: null as Result<MatchHistoryDto> | null,
+    searchedSummoner: null as string | null,
     automationStatus: fallbackAutomationStatus as AutomationStatus,
   }),
   actions: {
@@ -80,6 +82,28 @@ export const useLeagueStore = defineStore('league', {
       if (automationResult.ok) {
         this.automationStatus = automationResult.data;
       }
+    },
+    async searchMatchHistoryByRiotId(riotId: string) {
+      const [gameName, tagLine] = riotId.split('#');
+
+      if (!gameName || !tagLine) {
+        this.searchedSummoner = riotId;
+        this.searchedMatchHistoryResult = {
+          ok: false,
+          error: {
+            code: 'LEAGUE_RIOT_ID_INVALID',
+            message: 'Riot ID must use the format gameName#tagLine.',
+          },
+        };
+        return;
+      }
+
+      this.searchedSummoner = riotId;
+      this.searchedMatchHistoryResult =
+        await getBridge().getSummonerMatchHistoryByRiotId(
+          gameName.trim(),
+          tagLine.trim(),
+        );
     },
   },
 });

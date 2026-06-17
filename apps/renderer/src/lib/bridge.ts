@@ -30,6 +30,10 @@ export interface LeagueDemaciaBridge {
   getAutomationStatus(): Promise<Result<AutomationStatus>>;
   setAutoAcceptEnabled(enabled: boolean): Promise<Result<AutomationStatus>>;
   getCurrentSummonerMatchHistory(): Promise<Result<MatchHistoryDto>>;
+  getSummonerMatchHistoryByRiotId(
+    gameName: string,
+    tagLine: string,
+  ): Promise<Result<MatchHistoryDto>>;
 }
 
 declare global {

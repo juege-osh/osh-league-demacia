@@ -297,6 +297,20 @@ a {
   color: var(--text-secondary);
 }
 
+.match-search-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+}
+
+.match-search-input {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: rgba(6, 12, 22, 0.82);
+  color: var(--text-primary);
+}
+
 .settings-field {
   display: grid;
   gap: 10px;

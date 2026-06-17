@@ -12,4 +12,6 @@ export const ipcChannels = {
   leagueSetAutoAcceptEnabled: 'league:setAutoAcceptEnabled',
   leagueGetCurrentSummonerMatchHistory:
     'league:getCurrentSummonerMatchHistory',
+  leagueGetSummonerMatchHistoryByRiotId:
+    'league:getSummonerMatchHistoryByRiotId',
 } as const;

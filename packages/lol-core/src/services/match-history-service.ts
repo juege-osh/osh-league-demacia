@@ -5,6 +5,11 @@ import type { LeagueClientProvider } from '../providers/league-client-provider';
 export interface MatchHistoryService {
   getCurrentSummonerMatchHistory(): Promise<Result<MatchHistoryDto>>;
   getSummonerMatchHistoryByPuuid(puuid: string): Promise<Result<MatchHistoryDto>>;
+  getSummonerMatchHistoryByRiotId(
+    gameName: string,
+    tagLine: string,
+    region: string,
+  ): Promise<Result<MatchHistoryDto>>;
 }
 
 export function createMatchHistoryService(
@@ -31,6 +36,24 @@ export function createMatchHistoryService(
 
     async getSummonerMatchHistoryByPuuid(puuid: string) {
       return provider.getMatchHistoryByPuuid(puuid);
+    },
+
+    async getSummonerMatchHistoryByRiotId(
+      gameName: string,
+      tagLine: string,
+      region: string,
+    ) {
+      const summonerResult = await provider.resolveSummonerByRiotId(
+        gameName,
+        tagLine,
+        region,
+      );
+
+      if (!summonerResult.ok) {
+        return err(summonerResult.error);
+      }
+
+      return provider.getMatchHistoryByPuuid(summonerResult.data.puuid);
     },
   };
 }
