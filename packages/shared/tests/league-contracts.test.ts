@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import type {
+  AcceptReadyCheckResultDto,
   CurrentSummonerDto,
   GameflowPhaseDto,
   LeagueDashboardSnapshotDto,
+  MatchHistoryEntryDto,
+  ReadyCheckStateDto,
 } from '../src';
 
 describe('league shared contracts', () => {
@@ -25,6 +28,40 @@ describe('league shared contracts', () => {
     };
 
     expect(dto.phase).toBe('Lobby');
+  });
+
+  it('accepts a minimal ready check shape', () => {
+    const dto: ReadyCheckStateDto = {
+      state: 'InProgress',
+      playerResponse: 'None',
+      timer: 10,
+    };
+
+    expect(dto.timer).toBe(10);
+  });
+
+  it('accepts a minimal accept result shape', () => {
+    const dto: AcceptReadyCheckResultDto = {
+      accepted: true,
+    };
+
+    expect(dto.accepted).toBe(true);
+  });
+
+  it('accepts a minimal match history entry', () => {
+    const dto: MatchHistoryEntryDto = {
+      matchId: 'GAME-1',
+      queueType: 'RANKED_SOLO_5x5',
+      championName: 'Ahri',
+      kills: 10,
+      deaths: 2,
+      assists: 8,
+      win: true,
+      gameCreation: 1710000000000,
+      gameDuration: 1800,
+    };
+
+    expect(dto.championName).toBe('Ahri');
   });
 
   it('extends dashboard snapshot cleanly', () => {

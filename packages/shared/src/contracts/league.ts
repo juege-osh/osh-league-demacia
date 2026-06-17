@@ -26,3 +26,29 @@ export interface CurrentSummonerDto {
 export interface GameflowPhaseDto {
   phase: string;
 }
+
+export interface ReadyCheckStateDto {
+  state: string;
+  playerResponse: string;
+  timer: number;
+}
+
+export interface AcceptReadyCheckResultDto {
+  accepted: boolean;
+}
+
+export interface MatchHistoryEntryDto {
+  matchId: string;
+  queueType: string;
+  championName: string;
+  kills: number;
+  deaths: number;
+  assists: number;
+  win: boolean;
+  gameCreation: number;
+  gameDuration: number;
+}
+
+export interface MatchHistoryDto {
+  entries: MatchHistoryEntryDto[];
+}
