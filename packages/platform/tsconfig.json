@@ -1,4 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@league-demacia/shared": ["../shared/src/index.ts"]
+    }
+  },
   "include": ["src", "tests"]
 }
