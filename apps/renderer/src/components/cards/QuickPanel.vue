@@ -1,11 +1,20 @@
 <template>
   <section class="quick-panel">
     <header class="quick-panel__header">
-      <p class="eyebrow">{{ title }}</p>
-      <p class="quick-panel__description">{{ description }}</p>
+      <p class="eyebrow">
+        {{ title }}
+      </p>
+      <p class="quick-panel__description">
+        {{ description }}
+      </p>
     </header>
 
-    <RouterLink class="quick-panel__link" :to="route">Open module</RouterLink>
+    <RouterLink
+      class="quick-panel__link"
+      :to="route"
+    >
+      Open module
+    </RouterLink>
   </section>
 </template>
 

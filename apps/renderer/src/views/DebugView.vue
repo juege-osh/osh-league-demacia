@@ -1,7 +1,9 @@
 <template>
   <section class="page-panel debug-view">
     <div>
-      <p class="eyebrow">Debug</p>
+      <p class="eyebrow">
+        Debug
+      </p>
       <h1>Bridge diagnostics</h1>
       <p>
         This page surfaces the current app, settings, and league payloads so we can

@@ -1,8 +1,17 @@
 <template>
-  <article class="status-card" :class="toneClass">
-    <p class="status-card__label">{{ title }}</p>
-    <h2 class="status-card__value">{{ state }}</h2>
-    <p class="status-card__description">{{ message }}</p>
+  <article
+    class="status-card"
+    :class="toneClass"
+  >
+    <p class="status-card__label">
+      {{ title }}
+    </p>
+    <h2 class="status-card__value">
+      {{ state }}
+    </h2>
+    <p class="status-card__description">
+      {{ message }}
+    </p>
   </article>
 </template>
 

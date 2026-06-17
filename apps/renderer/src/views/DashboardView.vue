@@ -2,7 +2,9 @@
   <section class="dashboard-view">
     <header class="hero-panel">
       <div class="hero-copy">
-        <p class="eyebrow">League Demacia</p>
+        <p class="eyebrow">
+          League Demacia
+        </p>
         <h1>Command your match-day workflow from one calm, focused surface.</h1>
         <p class="hero-text">
           This dashboard now reflects live bridge-backed placeholder data from the

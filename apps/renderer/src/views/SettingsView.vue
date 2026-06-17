@@ -1,7 +1,9 @@
 <template>
   <section class="page-panel settings-view">
     <div>
-      <p class="eyebrow">Settings</p>
+      <p class="eyebrow">
+        Settings
+      </p>
       <h1>Desktop preferences</h1>
       <p>
         These placeholder settings already round-trip through the desktop bridge, so
@@ -9,15 +11,24 @@
       </p>
     </div>
 
-    <form class="settings-form" @submit.prevent="save">
+    <form
+      class="settings-form"
+      @submit.prevent="save"
+    >
       <label class="settings-field settings-field--toggle">
         <span>Auto launch</span>
-        <input v-model="draft.autoLaunchEnabled" type="checkbox" />
+        <input
+          v-model="draft.autoLaunchEnabled"
+          type="checkbox"
+        >
       </label>
 
       <label class="settings-field settings-field--toggle">
         <span>Compact mode</span>
-        <input v-model="draft.compactMode" type="checkbox" />
+        <input
+          v-model="draft.compactMode"
+          type="checkbox"
+        >
       </label>
 
       <label class="settings-field">
@@ -30,7 +41,12 @@
         </select>
       </label>
 
-      <button class="settings-submit" type="submit">Save settings</button>
+      <button
+        class="settings-submit"
+        type="submit"
+      >
+        Save settings
+      </button>
     </form>
   </section>
 </template>

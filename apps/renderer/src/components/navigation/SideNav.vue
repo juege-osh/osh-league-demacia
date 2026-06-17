@@ -1,14 +1,21 @@
 <template>
   <aside class="side-nav">
     <div class="side-nav__brand">
-      <div class="side-nav__crest">LD</div>
+      <div class="side-nav__crest">
+        LD
+      </div>
       <div>
-        <p class="eyebrow">Desktop Shell</p>
+        <p class="eyebrow">
+          Desktop Shell
+        </p>
         <h1>League Demacia</h1>
       </div>
     </div>
 
-    <nav class="side-nav__links" aria-label="Primary">
+    <nav
+      class="side-nav__links"
+      aria-label="Primary"
+    >
       <RouterLink
         v-for="item in navItems"
         :key="item.to"
