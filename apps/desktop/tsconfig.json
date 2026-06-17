@@ -4,5 +4,12 @@
     "composite": true,
     "types": ["node", "electron"]
   },
-  "files": []
+  "include": [
+    "electron.vite.config.ts",
+    "src/main/**/*.ts",
+    "src/preload/**/*.ts",
+    "../../packages/shared/src/**/*.ts",
+    "../../packages/platform/src/**/*.ts",
+    "../../packages/lol-core/src/**/*.ts"
+  ]
 }

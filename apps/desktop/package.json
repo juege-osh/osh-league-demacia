@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "electron-vite build"
+    "build": "electron-vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   }
 }
