@@ -1,0 +1,5 @@
+{
+  "name": "@league-demacia/lol-core",
+  "private": true,
+  "type": "module"
+}
