@@ -8,6 +8,7 @@ import {
   type GameflowPhaseDto,
   type LeagueClientStatusDto,
   type LeagueDashboardSnapshotDto,
+  type MatchHistoryDto,
   type ReadyCheckStateDto,
   type Result,
 } from '@league-demacia/shared';
@@ -30,6 +31,7 @@ export interface LeagueDemaciaBridge {
   acceptReadyCheck: () => Promise<Result<AcceptReadyCheckResultDto>>;
   getAutomationStatus: () => Promise<Result<AutomationStatus>>;
   setAutoAcceptEnabled: (enabled: boolean) => Promise<Result<AutomationStatus>>;
+  getCurrentSummonerMatchHistory: () => Promise<Result<MatchHistoryDto>>;
 }
 
 const api: LeagueDemaciaBridge = {
@@ -52,6 +54,8 @@ const api: LeagueDemaciaBridge = {
     ipcRenderer.invoke(ipcChannels.leagueGetAutomationStatus),
   setAutoAcceptEnabled: (enabled) =>
     ipcRenderer.invoke(ipcChannels.leagueSetAutoAcceptEnabled, enabled),
+  getCurrentSummonerMatchHistory: () =>
+    ipcRenderer.invoke(ipcChannels.leagueGetCurrentSummonerMatchHistory),
 };
 
 contextBridge.exposeInMainWorld('leagueDemacia', api);

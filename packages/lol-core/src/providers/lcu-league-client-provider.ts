@@ -4,12 +4,9 @@ import {
   createAppError,
   err,
   ok,
-  type CurrentSummonerDto,
-  type GameflowPhaseDto,
   type MatchHistoryDto,
   type MatchHistoryEntryDto,
   type ReadyCheckStateDto,
-  type Result,
 } from '@league-demacia/shared';
 import type {
   LeagueLockfileInfo,

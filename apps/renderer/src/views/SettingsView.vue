@@ -31,6 +31,15 @@
         >
       </label>
 
+      <label class="settings-field settings-field--toggle">
+        <span>Auto Accept Ready Check</span>
+        <input
+          :checked="settingsStore.autoAcceptEnabled"
+          type="checkbox"
+          @change="toggleAutoAccept"
+        >
+      </label>
+
       <label class="settings-field">
         <span>Preferred region</span>
         <select v-model="draft.preferredRegion">
@@ -79,6 +88,11 @@ async function save() {
   });
 
   syncDraft(settingsStore.settings);
+}
+
+async function toggleAutoAccept(event: Event) {
+  const target = event.target as HTMLInputElement;
+  await settingsStore.setAutoAcceptEnabled(target.checked);
 }
 
 onMounted(async () => {

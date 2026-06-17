@@ -38,21 +38,21 @@
         route="/tools"
       />
       <StatusCard
-        title="Settings"
-        :state="settingsStore.settings.preferredRegion"
-        :message="`Auto launch: ${settingsStore.settings.autoLaunchEnabled ? 'On' : 'Off'} · Compact mode: ${settingsStore.settings.compactMode ? 'On' : 'Off'}`"
+        title="Auto Accept"
+        :state="settingsStore.autoAcceptEnabled ? 'Enabled' : 'Disabled'"
+        :message="leagueStore.automationStatus.lastAction || 'No auto-accept action recorded yet.'"
       />
       <StatusCard
-        title="Snapshot"
-        :state="leagueStore.snapshot.lastUpdatedAt ? 'Updated' : 'Pending'"
-        :message="leagueStore.snapshot.lastUpdatedAt || 'Awaiting first dashboard snapshot.'"
+        title="Current Summoner"
+        :state="summonerName"
+        :message="gameflowMessage"
       />
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { computed, onMounted } from 'vue';
 
 import StatusCard from '@/components/cards/StatusCard.vue';
 import QuickPanel from '@/components/cards/QuickPanel.vue';
@@ -63,6 +63,21 @@ import { useSettingsStore } from '@/stores/settings';
 const appStore = useAppStore();
 const settingsStore = useSettingsStore();
 const leagueStore = useLeagueStore();
+
+const summonerName = computed(() => {
+  if (leagueStore.currentSummonerResult?.ok && leagueStore.currentSummonerResult.data) {
+    return leagueStore.currentSummonerResult.data.displayName;
+  }
+
+  return 'Unavailable';
+});
+
+const gameflowMessage = computed(() => {
+  const phase = leagueStore.gameflowResult?.ok
+    ? leagueStore.gameflowResult.data.phase
+    : 'Unknown';
+  return `Gameflow: ${phase}`;
+});
 
 onMounted(async () => {
   await Promise.all([

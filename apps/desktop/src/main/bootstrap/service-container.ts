@@ -1,6 +1,7 @@
 import {
   createDashboardService,
   createLcuLeagueClientProvider,
+  createMatchHistoryService,
 } from '@league-demacia/lol-core';
 import {
   createAppInfo,
@@ -69,6 +70,7 @@ export function createServiceContainer(appVersion: string) {
     requestLcu,
   );
   const dashboardService = createDashboardService(leagueClientProvider);
+  const matchHistoryService = createMatchHistoryService(leagueClientProvider);
   const automationState = createAutomationState();
   const autoAcceptLoop = createAutoAcceptLoop(
     leagueClientProvider,
@@ -82,6 +84,7 @@ export function createServiceContainer(appVersion: string) {
     lockfileReader,
     leagueClientProvider,
     dashboardService,
+    matchHistoryService,
     automationState,
     autoAcceptLoop,
     appInfo,

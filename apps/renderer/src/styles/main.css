@@ -270,6 +270,33 @@ a {
   gap: 18px;
 }
 
+.match-view {
+  min-height: auto;
+}
+
+.match-history-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.match-history-item {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 1fr auto;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.match-search-placeholder p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
 .settings-field {
   display: grid;
   gap: 10px;

@@ -25,7 +25,7 @@ export function parseLeagueLockfile(
   contents: string,
   path: string,
 ): LeagueLockfileInfo {
-  const [processName, _pid, port, password, protocol] = contents.trim().split(':');
+  const [processName, , port, password, protocol] = contents.trim().split(':');
 
   if (
     !processName ||

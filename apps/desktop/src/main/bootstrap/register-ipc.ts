@@ -74,4 +74,8 @@ export function registerIpcHandlers(
     (_event, enabled: boolean) =>
       handleIpc(() => container.automationState.setAutoAcceptEnabled(enabled)),
   );
+  ipcMain.handle(
+    ipcChannels.leagueGetCurrentSummonerMatchHistory,
+    () => handleIpc(() => container.matchHistoryService.getCurrentSummonerMatchHistory()),
+  );
 }

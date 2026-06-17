@@ -24,6 +24,18 @@
         <h2>League Snapshot</h2>
         <pre>{{ snapshotJson }}</pre>
       </article>
+      <article class="debug-card">
+        <h2>Ready Check</h2>
+        <pre>{{ readyCheckJson }}</pre>
+      </article>
+      <article class="debug-card">
+        <h2>Automation Status</h2>
+        <pre>{{ automationJson }}</pre>
+      </article>
+      <article class="debug-card">
+        <h2>Current Match History</h2>
+        <pre>{{ matchHistoryJson }}</pre>
+      </article>
     </div>
   </section>
 </template>
@@ -57,6 +69,18 @@ const settingsJson = computed(() =>
 
 const snapshotJson = computed(() =>
   JSON.stringify(leagueStore.snapshot, null, 2),
+);
+
+const readyCheckJson = computed(() =>
+  JSON.stringify(leagueStore.readyCheckResult, null, 2),
+);
+
+const automationJson = computed(() =>
+  JSON.stringify(leagueStore.automationStatus, null, 2),
+);
+
+const matchHistoryJson = computed(() =>
+  JSON.stringify(leagueStore.matchHistoryResult, null, 2),
 );
 
 onMounted(async () => {
