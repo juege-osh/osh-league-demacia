@@ -8,6 +8,6 @@ describe('dashboard service', () => {
     const snapshot = await service.getSnapshot();
 
     expect(snapshot.clientStatus.state).toBe('mock');
-    expect(snapshot.lastUpdatedAt).toMatch(/T/);
+    expect(Number.isNaN(Date.parse(snapshot.lastUpdatedAt))).toBe(false);
   });
 });

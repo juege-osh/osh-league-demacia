@@ -1,1 +1,1 @@
-export type LocalClientState = 'offline' | 'mock' | 'unavailable';
+export type { LeagueClientState as LocalClientState } from '@league-demacia/shared';
