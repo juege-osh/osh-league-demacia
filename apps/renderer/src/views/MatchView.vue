@@ -16,6 +16,18 @@
         class="match-search-form"
         @submit.prevent="search"
       >
+        <select
+          v-model="selectedRegion"
+          class="match-search-select"
+        >
+          <option
+            v-for="option in regionOptions"
+            :key="option.value"
+            :value="option.value"
+          >
+            {{ option.label }}
+          </option>
+        </select>
         <input
           v-model="searchInput"
           class="match-search-input"
@@ -85,6 +97,16 @@ import { useLeagueStore } from '@/stores/league';
 
 const leagueStore = useLeagueStore();
 const searchInput = ref('');
+const selectedRegion = ref('CN');
+
+const regionOptions = [
+  { value: 'CN', label: '中国大陆区' },
+  { value: 'KR', label: '韩服' },
+  { value: 'JP', label: '日服' },
+  { value: 'EUW', label: '欧服西' },
+  { value: 'NA', label: '北美' },
+  { value: 'SG', label: '东南亚' },
+];
 
 const entries = computed(() =>
   leagueStore.matchHistoryResult?.ok ? leagueStore.matchHistoryResult.data.entries : [],
@@ -105,7 +127,10 @@ const searchedError = computed(() =>
 const searchedSummoner = computed(() => leagueStore.searchedSummoner);
 
 async function search() {
-  await leagueStore.searchMatchHistoryByRiotId(searchInput.value.trim());
+  await leagueStore.searchMatchHistoryByRiotId(
+    searchInput.value.trim(),
+    selectedRegion.value,
+  );
 }
 
 onMounted(async () => {

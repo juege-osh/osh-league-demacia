@@ -36,6 +36,9 @@ module.exports = [
       '**/*.tsbuildinfo',
       'apps/desktop/out/**',
       'apps/desktop/dist/**',
+      'LeagueAkari/**',
+      'frank/**',
+      'seraphine/**',
     ],
   },
   {

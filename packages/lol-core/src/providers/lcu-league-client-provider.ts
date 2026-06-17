@@ -508,7 +508,7 @@ async function requestRiotAccountApi(
 
 function toRegionalRouting(
   region: string,
-): 'americas' | 'europe' | 'asia' | 'sea' | null {
+): 'americas' | 'europe' | 'asia' | null {
   const normalized = region.trim().toUpperCase();
 
   if (
@@ -530,7 +530,7 @@ function toRegionalRouting(
   if (
     ['OCE', 'OC1', 'PH', 'PH2', 'SG', 'SG2', 'TH', 'TH2', 'TW', 'TW2', 'VN', 'VN2'].includes(normalized)
   ) {
-    return 'sea';
+    return 'asia';
   }
 
   return null;

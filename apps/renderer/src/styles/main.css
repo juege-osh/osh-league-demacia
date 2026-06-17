@@ -311,6 +311,14 @@ a {
   color: var(--text-primary);
 }
 
+.match-search-select {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: rgba(6, 12, 22, 0.82);
+  color: var(--text-primary);
+}
+
 .settings-field {
   display: grid;
   gap: 10px;

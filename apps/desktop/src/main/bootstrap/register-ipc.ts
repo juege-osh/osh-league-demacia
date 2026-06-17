@@ -80,12 +80,12 @@ export function registerIpcHandlers(
   );
   ipcMain.handle(
     ipcChannels.leagueGetSummonerMatchHistoryByRiotId,
-    (_event, payload: { gameName: string; tagLine: string }) =>
+    (_event, payload: { gameName: string; tagLine: string; region: string }) =>
       handleIpc(() =>
         container.matchHistoryService.getSummonerMatchHistoryByRiotId(
           payload.gameName,
           payload.tagLine,
-          'KR',
+          payload.region,
         ),
       ),
   );

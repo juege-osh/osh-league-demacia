@@ -35,6 +35,7 @@ export interface LeagueDemaciaBridge {
   getSummonerMatchHistoryByRiotId: (
     gameName: string,
     tagLine: string,
+    region: string,
   ) => Promise<Result<MatchHistoryDto>>;
 }
 
@@ -60,10 +61,10 @@ const api: LeagueDemaciaBridge = {
     ipcRenderer.invoke(ipcChannels.leagueSetAutoAcceptEnabled, enabled),
   getCurrentSummonerMatchHistory: () =>
     ipcRenderer.invoke(ipcChannels.leagueGetCurrentSummonerMatchHistory),
-  getSummonerMatchHistoryByRiotId: (gameName, tagLine) =>
+  getSummonerMatchHistoryByRiotId: (gameName, tagLine, region) =>
     ipcRenderer.invoke(
       ipcChannels.leagueGetSummonerMatchHistoryByRiotId,
-      { gameName, tagLine },
+      { gameName, tagLine, region },
     ),
 };
 
