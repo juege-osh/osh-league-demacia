@@ -3,6 +3,7 @@ import type {
   CurrentSummonerDto,
   GameflowPhaseDto,
   LeagueClientStatusDto,
+  MatchHistoryDto,
   ReadyCheckStateDto,
   Result,
 } from '@league-demacia/shared';
@@ -13,4 +14,5 @@ export interface LeagueClientProvider {
   getGameflowPhase(): Promise<Result<GameflowPhaseDto>>;
   getReadyCheckState(): Promise<Result<ReadyCheckStateDto>>;
   acceptReadyCheck(): Promise<Result<AcceptReadyCheckResultDto>>;
+  getMatchHistoryByPuuid(puuid: string): Promise<Result<MatchHistoryDto>>;
 }

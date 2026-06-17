@@ -6,6 +6,8 @@ import {
   ok,
   type CurrentSummonerDto,
   type GameflowPhaseDto,
+  type MatchHistoryDto,
+  type MatchHistoryEntryDto,
   type ReadyCheckStateDto,
   type Result,
 } from '@league-demacia/shared';
@@ -27,6 +29,24 @@ interface ReadyCheckPayload {
   state: string;
   playerResponse: string;
   timer: number;
+}
+
+interface MatchHistoryPayload {
+  games?: MatchHistoryEntryPayload[];
+}
+
+interface MatchHistoryEntryPayload {
+  gameId: string | number;
+  queueId?: number;
+  queueType?: string;
+  championName?: string;
+  championId?: number;
+  kills?: number;
+  deaths?: number;
+  assists?: number;
+  win?: boolean;
+  gameCreation?: number;
+  gameDuration?: number;
 }
 
 export interface LcuRequest {
@@ -217,6 +237,61 @@ export function createLcuLeagueClientProvider(
         );
       }
     },
+
+    async getMatchHistoryByPuuid(puuid: string) {
+      const lockfile = await lockfileReader.read();
+      if (!lockfile.ok) {
+        return err(lockfile.error);
+      }
+
+      try {
+        const payload = await request<unknown>(
+          lockfile.data,
+          `/lol-match-history/v1/products/lol/${puuid}/matches`,
+        );
+
+        if (!isMatchHistoryPayload(payload)) {
+          return err(
+            createAppError(
+              'LEAGUE_MATCH_HISTORY_INVALID',
+              'Match history payload is invalid.',
+              payload,
+            ),
+          );
+        }
+
+        const entries: MatchHistoryEntryDto[] = payload.games?.map((game) => ({
+          matchId: String(game.gameId),
+          queueType:
+            game.queueType ??
+            (typeof game.queueId === 'number'
+              ? `QUEUE_${game.queueId}`
+              : 'UNKNOWN'),
+          championName:
+            game.championName ??
+            (typeof game.championId === 'number'
+              ? `CHAMPION_${game.championId}`
+              : 'UNKNOWN'),
+          kills: game.kills ?? 0,
+          deaths: game.deaths ?? 0,
+          assists: game.assists ?? 0,
+          win: game.win ?? false,
+          gameCreation: game.gameCreation ?? 0,
+          gameDuration: game.gameDuration ?? 0,
+        })) ?? [];
+
+        const result: MatchHistoryDto = { entries };
+        return ok(result);
+      } catch (error) {
+        return err(
+          createAppError(
+            'LEAGUE_MATCH_HISTORY_REQUEST_FAILED',
+            'Failed to fetch current summoner match history from League Client.',
+            toErrorDetails(error),
+          ),
+        );
+      }
+    },
   };
 }
 
@@ -332,6 +407,10 @@ function isReadyCheckPayload(value: unknown): value is ReadyCheckPayload {
     typeof payload.playerResponse === 'string' &&
     typeof payload.timer === 'number'
   );
+}
+
+function isMatchHistoryPayload(value: unknown): value is MatchHistoryPayload {
+  return Boolean(value && typeof value === 'object');
 }
 
 function getErrorMessage(error: unknown, fallbackMessage: string): string {

@@ -25,5 +25,10 @@ export function createMockLeagueClientProvider(): LeagueClientProvider {
     async acceptReadyCheck() {
       return ok({ accepted: true });
     },
+    async getMatchHistoryByPuuid() {
+      return ok({
+        entries: [],
+      });
+    },
   };
 }
