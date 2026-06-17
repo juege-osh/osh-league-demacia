@@ -6,11 +6,11 @@ import {
   type CurrentSummonerDto,
   type GameflowPhaseDto,
   type Result,
-} from '../../../shared/src/index';
+} from '@league-demacia/shared';
 import type {
   LeagueLockfileInfo,
   LeagueLockfileReader,
-} from '../../../platform/src/windows/league-lockfile';
+} from '@league-demacia/platform';
 import type { LeagueClientProvider } from './league-client-provider';
 
 interface CurrentSummonerPayload {

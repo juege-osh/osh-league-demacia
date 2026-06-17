@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ok, type Result } from '../../shared/src/index';
+import { ok, type Result } from '@league-demacia/shared';
 import { createLcuLeagueClientProvider } from '../src/providers/lcu-league-client-provider';
 
 describe('createLcuLeagueClientProvider', () => {

@@ -1,4 +1,11 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@league-demacia/shared": ["../shared/src/index.ts"],
+      "@league-demacia/platform": ["../platform/src/index.ts"]
+    }
+  },
   "include": ["src", "tests"]
 }

@@ -5,7 +5,7 @@ import {
   err,
   ok,
   type Result,
-} from '../../../shared/src/index';
+} from '@league-demacia/shared';
 
 export interface LeagueLockfileInfo {
   path: string;

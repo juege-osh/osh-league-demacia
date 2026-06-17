@@ -1,4 +1,4 @@
-import { ok } from '../../../shared/src/index';
+import { ok } from '@league-demacia/shared';
 import type { LeagueClientProvider } from './league-client-provider';
 
 export function createMockLeagueClientProvider(): LeagueClientProvider {
