@@ -19,7 +19,24 @@ module.exports = [
     },
   },
   {
-    ignores: ['dist/**', 'node_modules/**', 'coverage/**', '**/*.tsbuildinfo'],
+    files: ['**/*.vue'],
+    languageOptions: {
+      parserOptions: {
+        parser: tseslint.parser,
+        ecmaVersion: 'latest',
+        sourceType: 'module',
+      },
+    },
+  },
+  {
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      'coverage/**',
+      '**/*.tsbuildinfo',
+      'apps/desktop/out/**',
+      'apps/desktop/dist/**',
+    ],
   },
   {
     files: ['eslint.config.js'],
