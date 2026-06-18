@@ -6,7 +6,7 @@
       </div>
       <div>
         <p class="eyebrow">
-          Desktop Shell
+          桌面助手
         </p>
         <h1>League Demacia</h1>
       </div>
@@ -34,10 +34,10 @@
 import { RouterLink } from 'vue-router';
 
 const navItems = [
-  { to: '/dashboard', label: 'Dashboard', copy: 'Overview and system posture' },
-  { to: '/match', label: 'Match', copy: 'Future live match command center' },
-  { to: '/tools', label: 'Tools', copy: 'Assistant utilities and helpers' },
-  { to: '/settings', label: 'Settings', copy: 'Desktop and workflow preferences' },
-  { to: '/debug', label: 'Debug', copy: 'Diagnostics and bridge visibility' },
+  { to: '/dashboard', label: '总览', copy: '查看系统状态与核心信息' },
+  { to: '/match', label: '战绩', copy: '查看自己与他人的最近战绩' },
+  { to: '/tools', label: '工具', copy: '后续扩展的助手工具入口' },
+  { to: '/settings', label: '设置', copy: '桌面与功能偏好设置' },
+  { to: '/debug', label: '调试', copy: '桥接状态与诊断信息' },
 ];
 </script>

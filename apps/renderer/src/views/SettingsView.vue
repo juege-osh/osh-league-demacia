@@ -2,12 +2,11 @@
   <section class="page-panel settings-view">
     <div>
       <p class="eyebrow">
-        Settings
+        设置
       </p>
-      <h1>Desktop preferences</h1>
+      <h1>桌面偏好设置</h1>
       <p>
-        These placeholder settings already round-trip through the desktop bridge, so
-        later persistence upgrades can slot in without changing the page contract.
+        这些设置已经通过桌面桥接打通，后续即使升级为真实持久化配置，也不需要改页面交互。
       </p>
     </div>
 
@@ -16,7 +15,7 @@
       @submit.prevent="save"
     >
       <label class="settings-field settings-field--toggle">
-        <span>Auto launch</span>
+        <span>自动启动</span>
         <input
           v-model="draft.autoLaunchEnabled"
           type="checkbox"
@@ -24,7 +23,7 @@
       </label>
 
       <label class="settings-field settings-field--toggle">
-        <span>Compact mode</span>
+        <span>紧凑模式</span>
         <input
           v-model="draft.compactMode"
           type="checkbox"
@@ -32,7 +31,7 @@
       </label>
 
       <label class="settings-field settings-field--toggle">
-        <span>Auto Accept Ready Check</span>
+        <span>自动接受对局</span>
         <input
           :checked="settingsStore.autoAcceptEnabled"
           type="checkbox"
@@ -41,12 +40,12 @@
       </label>
 
       <label class="settings-field">
-        <span>Preferred region</span>
+        <span>偏好大区</span>
         <select v-model="draft.preferredRegion">
-          <option value="GLOBAL">GLOBAL</option>
-          <option value="CN">CN</option>
-          <option value="KR">KR</option>
-          <option value="EUW">EUW</option>
+          <option value="GLOBAL">全局</option>
+          <option value="CN">中国大陆区</option>
+          <option value="KR">韩服</option>
+          <option value="EUW">欧服西</option>
         </select>
       </label>
 
@@ -54,7 +53,7 @@
         class="settings-submit"
         type="submit"
       >
-        Save settings
+        保存设置
       </button>
     </form>
   </section>

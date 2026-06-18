@@ -1,29 +1,31 @@
 # League Demacia
 
-League Demacia is a desktop League of Legends assistant built with Electron, Vue 3, and TypeScript.
+League Demacia 是一个基于 Electron、Vue 3 和 TypeScript 构建的英雄联盟桌面助手。
 
-## Project Layout
+## 项目结构
 
 - `apps/desktop`
-  Electron main process, preload bridge, window lifecycle, and desktop build config.
+  Electron 主进程、preload bridge、窗口生命周期和 desktop 构建配置。
 - `apps/renderer`
-  Vue renderer shell, routes, styles, bridge-backed views, and Pinia stores.
+  Vue 前端界面、路由、样式、桥接页面和 Pinia store。
 - `packages/shared`
-  Shared contracts, IPC channel names, result helpers, and DTOs.
+  共享契约、IPC channel、结果包装和 DTO。
 - `packages/platform`
-  App info, logger, and config-store abstractions for desktop services.
+  平台能力，如应用信息、日志和配置存储。
 - `packages/lol-core`
-  Placeholder League domain services and mock provider wiring for future LCU work.
+  League 领域逻辑，包括真实 LCU provider、自动接受和战绩查询。
 
-## Current Scope
+## 当前能力
 
-- Windows 下已支持真实客户端状态、当前登录用户信息、gameflow、ready-check 与自动接受对局。
-- `Match` 页面已支持：
-  - 当前登录用户最近战绩
-  - 通过 `Riot ID`（`gameName#tagLine`）查询其他用户最近战绩
-- 查询其他用户最近战绩依赖 `RIOT_API_KEY`。
+- Windows 下支持真实客户端状态读取
+- 支持读取当前登录用户信息
+- 支持读取 gameflow / ready-check
+- 支持自动接受对局
+- 支持查看当前登录用户最近战绩
+- 支持按“召唤师名#标签”查询其他用户最近战绩
+  - 当前优先走同大区客户端本地查询
 
-## Scripts
+## 常用命令
 
 - `npm install`
 - `npm run dev`
@@ -32,35 +34,36 @@ League Demacia is a desktop League of Legends assistant built with Electron, Vue
 - `npm run typecheck`
 - `npm run test`
 
-## Riot API 配置
-
-若要使用“查询其他用户最近战绩”功能，需要在运行应用前设置：
-
-```bash
-RIOT_API_KEY=your-key
-```
-
-当前实现要求输入格式为：
-
-```text
-gameName#tagLine
-```
-
-当前默认按 `KR` 路由做 Riot ID 查询解析，后续可以再扩成用户可选区域。
-
-## Development Notes
+## 运行说明
 
 - `npm run dev`
-  Starts the Electron desktop app through `apps/desktop`.
+  启动 Electron 桌面开发环境。
 - `npm run build`
-  Builds Electron main, preload, and renderer output through the desktop workspace.
+  构建 desktop 主进程、preload 和 renderer。
 - `npm run typecheck`
-  Type-checks both desktop and renderer projects.
+  执行 desktop 与 renderer 的 TypeScript 类型检查。
 - `npm run test`
-  Runs the current Vitest suite for shared, platform, and placeholder League packages.
+  运行当前 Vitest 测试套件。
 
-## Next Direction
+## 战绩查询说明
 
-- 让 Riot ID 查询支持用户可选区域，而不是先默认 `KR`
-- 扩展更丰富的战绩详情和展示
-- 做更稳定的 Windows 实机验证与自动接受状态调优
+- 当前登录用户最近战绩：
+  直接通过本地 LCU 查询
+- 查询其他用户最近战绩：
+  输入格式为：
+
+```text
+召唤师名#标签
+```
+
+当前实现优先使用同大区客户端本地查询能力。如果查不到目标用户，请优先确认：
+
+- 目标用户与你处于同一大区客户端环境
+- 输入格式是否正确
+- 客户端当前是否能正常返回召唤师搜索结果
+
+## 下一步方向
+
+- 更丰富的战绩详情展示
+- 更稳定的 Windows 实机验证与自动接受状态调优
+- 查询其他用户战绩时增加更细的错误提示与更完整的大区策略

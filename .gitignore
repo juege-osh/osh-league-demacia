@@ -6,3 +6,10 @@ coverage
 *.tsbuildinfo
 apps/desktop/dist
 apps/renderer/dist
+
+/docs
+.idea
+apps/desktop/out
+LeagueAkari
+frank
+seraphine

@@ -2,11 +2,11 @@
   <section class="page-panel match-view">
     <div>
       <p class="eyebrow">
-        Match Assistant
+        战绩助手
       </p>
       <h1>最近战绩</h1>
       <p>
-        第一阶段先展示当前登录账号最近战绩，后续再扩查询其他用户战绩。
+        这里会展示当前登录账号最近战绩，并支持查询其他召唤师最近战绩。
       </p>
     </div>
 
@@ -26,7 +26,7 @@
           class="settings-submit"
           type="submit"
         >
-          查询
+          开始查询
         </button>
       </form>
 
@@ -42,14 +42,15 @@
           <strong>{{ entry.championName }}</strong>
           <span>{{ entry.queueType }}</span>
           <span>{{ entry.kills }}/{{ entry.deaths }}/{{ entry.assists }}</span>
-          <span>{{ entry.win ? 'Win' : 'Loss' }}</span>
+          <span>{{ entry.win ? '胜利' : '失败' }}</span>
         </li>
       </ul>
       <p v-else-if="searchedError">
         {{ searchedError }}
       </p>
       <p v-else>
-        输入名字#标签查询其他用户最近战绩，优先走当前大区客户端本地查询。
+        输入“名字#标签”查询其他用户最近战绩，优先走当前大区客户端本地查询。
+        如果查不到，请确认目标用户与你处于同一大区客户端环境。
       </p>
     </section>
 
@@ -67,7 +68,7 @@
           <strong>{{ entry.championName }}</strong>
           <span>{{ entry.queueType }}</span>
           <span>{{ entry.kills }}/{{ entry.deaths }}/{{ entry.assists }}</span>
-          <span>{{ entry.win ? 'Win' : 'Loss' }}</span>
+          <span>{{ entry.win ? '胜利' : '失败' }}</span>
         </li>
       </ul>
       <p v-else>

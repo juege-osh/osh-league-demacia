@@ -2,42 +2,41 @@
   <section class="page-panel debug-view">
     <div>
       <p class="eyebrow">
-        Debug
+        调试
       </p>
-      <h1>Bridge diagnostics</h1>
+      <h1>桥接诊断</h1>
       <p>
-        This page surfaces the current app, settings, and league payloads so we can
-        inspect renderer-to-main wiring without cracking open devtools immediately.
+        这个页面会直接展示当前应用、设置和 League 相关结果，方便你不打开开发者工具也能快速排查问题。
       </p>
     </div>
 
     <div class="debug-grid">
       <article class="debug-card">
-        <h2>App Info</h2>
+        <h2>应用信息</h2>
         <pre>{{ appJson }}</pre>
       </article>
       <article class="debug-card">
-        <h2>Settings</h2>
+        <h2>设置</h2>
         <pre>{{ settingsJson }}</pre>
       </article>
       <article class="debug-card">
-        <h2>League Snapshot</h2>
+        <h2>League 快照</h2>
         <pre>{{ snapshotJson }}</pre>
       </article>
       <article class="debug-card">
-        <h2>Ready Check</h2>
+        <h2>接受对局状态</h2>
         <pre>{{ readyCheckJson }}</pre>
       </article>
       <article class="debug-card">
-        <h2>Automation Status</h2>
+        <h2>自动化状态</h2>
         <pre>{{ automationJson }}</pre>
       </article>
       <article class="debug-card">
-        <h2>Current Match History</h2>
+        <h2>当前用户战绩结果</h2>
         <pre>{{ matchHistoryJson }}</pre>
       </article>
       <article class="debug-card">
-        <h2>Searched Match History</h2>
+        <h2>其他用户查询结果</h2>
         <pre>{{ searchedMatchHistoryJson }}</pre>
       </article>
     </div>

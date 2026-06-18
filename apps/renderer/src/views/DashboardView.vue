@@ -5,45 +5,44 @@
         <p class="eyebrow">
           League Demacia
         </p>
-        <h1>Command your match-day workflow from one calm, focused surface.</h1>
+        <h1>把你的对局准备、查询与自动化操作集中在一个清晰的桌面面板里。</h1>
         <p class="hero-text">
-          This dashboard now reflects live bridge-backed placeholder data from the
-          desktop shell while keeping the assistant experience calm and legible.
+          当前总览页会展示桌面桥接返回的实时状态，方便你快速确认客户端、自动接受和召唤师信息。
         </p>
       </div>
       <div class="hero-metrics">
         <StatusCard
-          title="Client State"
+          title="客户端状态"
           :state="leagueStore.clientStatus.state"
           :message="leagueStore.clientStatus.message"
           tone="accent"
         />
         <StatusCard
-          title="Bridge"
+          title="桥接状态"
           :state="appStore.environment || 'development'"
-          :message="`Renderer is connected to ${appStore.name || 'League Demacia'} ${appStore.version || ''}`"
+          :message="`前端已连接到 ${appStore.name || 'League Demacia'} ${appStore.version || ''}`"
         />
       </div>
     </header>
 
     <div class="dashboard-grid">
       <QuickPanel
-        title="Match"
-        description="Live match assistant workflows route through this shell next."
+        title="战绩中心"
+        description="查看当前账号最近战绩，并支持查询其他召唤师。"
         route="/match"
       />
       <QuickPanel
-        title="Tools"
-        description="Future utilities and helper flows sit behind the tools route."
+        title="工具入口"
+        description="后续扩展的实用功能和辅助工具都会放在这里。"
         route="/tools"
       />
       <StatusCard
-        title="Auto Accept"
-        :state="settingsStore.autoAcceptEnabled ? 'Enabled' : 'Disabled'"
-        :message="leagueStore.automationStatus.lastAction || 'No auto-accept action recorded yet.'"
+        title="自动接受"
+        :state="settingsStore.autoAcceptEnabled ? '已开启' : '已关闭'"
+        :message="leagueStore.automationStatus.lastAction || '当前还没有自动接受动作记录。'"
       />
       <StatusCard
-        title="Current Summoner"
+        title="当前召唤师"
         :state="summonerName"
         :message="gameflowMessage"
       />
@@ -69,14 +68,14 @@ const summonerName = computed(() => {
     return leagueStore.currentSummonerResult.data.displayName;
   }
 
-  return 'Unavailable';
+  return '不可用';
 });
 
 const gameflowMessage = computed(() => {
   const phase = leagueStore.gameflowResult?.ok
     ? leagueStore.gameflowResult.data.phase
-    : 'Unknown';
-  return `Gameflow: ${phase}`;
+    : '未知';
+  return `当前流程：${phase}`;
 });
 
 onMounted(async () => {
