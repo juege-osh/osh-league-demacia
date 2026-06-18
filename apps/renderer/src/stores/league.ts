@@ -37,7 +37,6 @@ export const useLeagueStore = defineStore('league', {
     matchHistoryResult: null as Result<MatchHistoryDto> | null,
     searchedMatchHistoryResult: null as Result<MatchHistoryDto> | null,
     searchedSummoner: null as string | null,
-    searchedRegion: 'CN' as string,
     automationStatus: fallbackAutomationStatus as AutomationStatus,
   }),
   actions: {
@@ -84,12 +83,11 @@ export const useLeagueStore = defineStore('league', {
         this.automationStatus = automationResult.data;
       }
     },
-    async searchMatchHistoryByRiotId(riotId: string, region: string) {
+    async searchMatchHistoryByRiotId(riotId: string) {
       const [gameName, tagLine] = riotId.split('#');
 
       if (!gameName || !tagLine) {
         this.searchedSummoner = riotId;
-        this.searchedRegion = region;
         this.searchedMatchHistoryResult = {
           ok: false,
           error: {
@@ -101,12 +99,10 @@ export const useLeagueStore = defineStore('league', {
       }
 
       this.searchedSummoner = riotId;
-      this.searchedRegion = region;
       this.searchedMatchHistoryResult =
         await getBridge().getSummonerMatchHistoryByRiotId(
           gameName.trim(),
           tagLine.trim(),
-          region,
         );
     },
   },

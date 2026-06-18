@@ -33,7 +33,6 @@ export interface LeagueDemaciaBridge {
   getSummonerMatchHistoryByRiotId(
     gameName: string,
     tagLine: string,
-    region: string,
   ): Promise<Result<MatchHistoryDto>>;
 }
 

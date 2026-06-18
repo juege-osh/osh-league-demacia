@@ -53,8 +53,9 @@ export interface MatchHistoryDto {
   entries: MatchHistoryEntryDto[];
 }
 
-export interface RiotIdSummonerDto {
-  gameName: string;
-  tagLine: string;
+export interface NamedSummonerLookupDto {
+  displayName: string;
+  gameName?: string;
+  tagLine?: string;
   puuid: string;
 }

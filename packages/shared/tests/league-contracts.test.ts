@@ -6,7 +6,7 @@ import type {
   GameflowPhaseDto,
   LeagueDashboardSnapshotDto,
   MatchHistoryEntryDto,
-  RiotIdSummonerDto,
+  NamedSummonerLookupDto,
   ReadyCheckStateDto,
 } from '../src';
 
@@ -65,14 +65,15 @@ describe('league shared contracts', () => {
     expect(dto.championName).toBe('Ahri');
   });
 
-  it('accepts a riot id summoner shape', () => {
-    const dto: RiotIdSummonerDto = {
+  it('accepts a named summoner lookup shape', () => {
+    const dto: NamedSummonerLookupDto = {
+      displayName: 'Summoner',
       gameName: 'Summoner',
       tagLine: 'KR1',
       puuid: 'puuid',
     };
 
-    expect(dto.tagLine).toBe('KR1');
+    expect(dto.displayName).toBe('Summoner');
   });
 
   it('extends dashboard snapshot cleanly', () => {

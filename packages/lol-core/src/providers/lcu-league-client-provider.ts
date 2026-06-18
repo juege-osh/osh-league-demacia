@@ -3,11 +3,11 @@ import {
   type AcceptReadyCheckResultDto,
   createAppError,
   err,
+  type NamedSummonerLookupDto,
   ok,
   type MatchHistoryDto,
   type MatchHistoryEntryDto,
   type ReadyCheckStateDto,
-  type RiotIdSummonerDto,
 } from '@league-demacia/shared';
 import type {
   LeagueLockfileInfo,
@@ -52,17 +52,13 @@ export interface LcuRequest {
     lockfile: LeagueLockfileInfo,
     path: string,
     method?: 'GET' | 'POST',
+    params?: Record<string, string>,
   ): Promise<T>;
-}
-
-export interface RiotAccountRequest {
-  (gameName: string, tagLine: string, region: string): Promise<RiotIdSummonerDto>;
 }
 
 export function createLcuLeagueClientProvider(
   lockfileReader: LeagueLockfileReader,
   request: LcuRequest = requestLcu,
-  requestRiotAccount: RiotAccountRequest = requestRiotAccountApi,
 ): LeagueClientProvider {
   return {
     async getClientStatus() {
@@ -296,19 +292,58 @@ export function createLcuLeagueClientProvider(
       }
     },
 
-    async resolveSummonerByRiotId(
-      gameName: string,
-      tagLine: string,
-      region: string,
-    ) {
+    async resolveSummonerByName(name: string) {
+      const lockfile = await lockfileReader.read();
+      if (!lockfile.ok) {
+        return err(lockfile.error);
+      }
+
       try {
-        const result = await requestRiotAccount(gameName, tagLine, region);
+        const payload = await request<unknown[]>(
+          lockfile.data,
+          '/lol-summoner/v1/summoners',
+          'GET',
+          { name },
+        );
+
+        if (!Array.isArray(payload) || payload.length === 0) {
+          return err(
+            createAppError(
+              'LEAGUE_SUMMONER_NOT_FOUND',
+              '未找到该召唤师，请确认大区和名称是否正确。',
+              { name },
+            ),
+          );
+        }
+
+        const first = payload[0] as Record<string, unknown>;
+        if (
+          typeof first.puuid !== 'string' ||
+          typeof first.displayName !== 'string'
+        ) {
+          return err(
+            createAppError(
+              'LEAGUE_SUMMONER_LOOKUP_INVALID',
+              '召唤师搜索结果无效。',
+              first,
+            ),
+          );
+        }
+
+        const result: NamedSummonerLookupDto = {
+          displayName: first.displayName,
+          gameName:
+            typeof first.gameName === 'string' ? first.gameName : first.displayName,
+          tagLine: typeof first.tagLine === 'string' ? first.tagLine : '',
+          puuid: first.puuid,
+        };
+
         return ok(result);
       } catch (error) {
         return err(
           createAppError(
             'LEAGUE_SUMMONER_LOOKUP_FAILED',
-            'Failed to resolve summoner by Riot ID.',
+            'Failed to resolve summoner by name from League Client.',
             toErrorDetails(error),
           ),
         );
@@ -321,14 +356,18 @@ async function requestLcu<T>(
   lockfile: LeagueLockfileInfo,
   path: string,
   method: 'GET' | 'POST' = 'GET',
+  params?: Record<string, string>,
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
+    const search = params
+      ? `?${new URLSearchParams(params).toString()}`
+      : '';
     const req = httpsRequest(
       {
         protocol: `${lockfile.protocol}:`,
         hostname: '127.0.0.1',
         port: lockfile.port,
-        path,
+        path: `${path}${search}`,
         method,
         rejectUnauthorized: false,
         headers: {
@@ -433,107 +472,6 @@ function isReadyCheckPayload(value: unknown): value is ReadyCheckPayload {
 
 function isMatchHistoryPayload(value: unknown): value is MatchHistoryPayload {
   return Boolean(value && typeof value === 'object');
-}
-
-async function requestRiotAccountApi(
-  gameName: string,
-  tagLine: string,
-  region: string,
-): Promise<RiotIdSummonerDto> {
-  const apiKey = process.env.RIOT_API_KEY;
-
-  if (!apiKey) {
-    throw createAppError(
-      'RIOT_API_KEY_MISSING',
-      'RIOT_API_KEY is required to resolve Riot ID lookups.',
-    );
-  }
-
-  const routing = toRegionalRouting(region);
-  if (!routing) {
-    throw createAppError(
-      'LEAGUE_RIOT_REGION_UNSUPPORTED',
-      `Unsupported region for Riot ID lookup: ${region}`,
-    );
-  }
-
-  const response = await fetch(
-    `https://${routing}.api.riotgames.com/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(gameName)}/${encodeURIComponent(tagLine)}`,
-    {
-      headers: {
-        'X-Riot-Token': apiKey,
-      },
-    },
-  );
-
-  if (!response.ok) {
-    throw createAppError(
-      response.status === 404
-        ? 'LEAGUE_SUMMONER_NOT_FOUND'
-        : 'LEAGUE_SUMMONER_LOOKUP_FAILED',
-      `Riot ID lookup failed with status ${response.status}.`,
-      {
-        gameName,
-        tagLine,
-        region,
-        status: response.status,
-      },
-    );
-  }
-
-  const payload = (await response.json()) as {
-    gameName?: string;
-    tagLine?: string;
-    puuid?: string;
-  };
-
-  if (
-    typeof payload.gameName !== 'string' ||
-    typeof payload.tagLine !== 'string' ||
-    typeof payload.puuid !== 'string'
-  ) {
-    throw createAppError(
-      'LEAGUE_SUMMONER_LOOKUP_INVALID',
-      'Riot ID lookup payload is invalid.',
-      payload,
-    );
-  }
-
-  return {
-    gameName: payload.gameName,
-    tagLine: payload.tagLine,
-    puuid: payload.puuid,
-  };
-}
-
-function toRegionalRouting(
-  region: string,
-): 'americas' | 'europe' | 'asia' | null {
-  const normalized = region.trim().toUpperCase();
-
-  if (
-    ['NA', 'NA1', 'BR', 'BR1', 'LAN', 'LA1', 'LAS', 'LA2'].includes(normalized)
-  ) {
-    return 'americas';
-  }
-
-  if (
-    ['EUW', 'EUW1', 'EUNE', 'EUN1', 'TR', 'TR1', 'RU'].includes(normalized)
-  ) {
-    return 'europe';
-  }
-
-  if (['KR', 'JP', 'JP1'].includes(normalized)) {
-    return 'asia';
-  }
-
-  if (
-    ['OCE', 'OC1', 'PH', 'PH2', 'SG', 'SG2', 'TH', 'TH2', 'TW', 'TW2', 'VN', 'VN2'].includes(normalized)
-  ) {
-    return 'asia';
-  }
-
-  return null;
 }
 
 function getErrorMessage(error: unknown, fallbackMessage: string): string {

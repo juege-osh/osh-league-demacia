@@ -16,22 +16,10 @@
         class="match-search-form"
         @submit.prevent="search"
       >
-        <select
-          v-model="selectedRegion"
-          class="match-search-select"
-        >
-          <option
-            v-for="option in regionOptions"
-            :key="option.value"
-            :value="option.value"
-          >
-            {{ option.label }}
-          </option>
-        </select>
         <input
           v-model="searchInput"
           class="match-search-input"
-          placeholder="例如 Summoner#KR1"
+          placeholder="例如 召唤师名#标签"
           type="text"
         >
         <button
@@ -61,8 +49,7 @@
         {{ searchedError }}
       </p>
       <p v-else>
-        输入精确 Riot ID 查询其他用户最近战绩。若提示配置缺失，请先设置
-        `RIOT_API_KEY`。
+        输入名字#标签查询其他用户最近战绩，优先走当前大区客户端本地查询。
       </p>
     </section>
 
@@ -97,16 +84,6 @@ import { useLeagueStore } from '@/stores/league';
 
 const leagueStore = useLeagueStore();
 const searchInput = ref('');
-const selectedRegion = ref('CN');
-
-const regionOptions = [
-  { value: 'CN', label: '中国大陆区' },
-  { value: 'KR', label: '韩服' },
-  { value: 'JP', label: '日服' },
-  { value: 'EUW', label: '欧服西' },
-  { value: 'NA', label: '北美' },
-  { value: 'SG', label: '东南亚' },
-];
 
 const entries = computed(() =>
   leagueStore.matchHistoryResult?.ok ? leagueStore.matchHistoryResult.data.entries : [],
@@ -127,10 +104,7 @@ const searchedError = computed(() =>
 const searchedSummoner = computed(() => leagueStore.searchedSummoner);
 
 async function search() {
-  await leagueStore.searchMatchHistoryByRiotId(
-    searchInput.value.trim(),
-    selectedRegion.value,
-  );
+  await leagueStore.searchMatchHistoryByRiotId(searchInput.value.trim());
 }
 
 onMounted(async () => {
