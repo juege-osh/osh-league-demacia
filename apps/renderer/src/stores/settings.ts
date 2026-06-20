@@ -17,8 +17,8 @@ export const useSettingsStore = defineStore('settings', {
   actions: {
     async hydrate() {
       const [settingsResult, automationResult] = await Promise.all([
-        getBridge().getSettings(),
-        getBridge().getAutomationStatus(),
+        safeBridgeCall(() => getBridge().getSettings()),
+        safeBridgeCall(() => getBridge().getAutomationStatus()),
       ]);
 
       if (settingsResult.ok) {
@@ -30,14 +30,16 @@ export const useSettingsStore = defineStore('settings', {
       }
     },
     async save(settings: AppSettings) {
-      const result = await getBridge().setSettings(settings);
+      const result = await safeBridgeCall(() => getBridge().setSettings(settings));
 
       if (result.ok) {
         this.settings = result.data;
       }
     },
     async setAutoAcceptEnabled(enabled: boolean) {
-      const result = await getBridge().setAutoAcceptEnabled(enabled);
+      const result = await safeBridgeCall(() =>
+        getBridge().setAutoAcceptEnabled(enabled),
+      );
 
       if (result.ok) {
         this.autoAcceptEnabled = result.data.autoAcceptEnabled;
@@ -45,3 +47,16 @@ export const useSettingsStore = defineStore('settings', {
     },
   },
 });
+
+async function safeBridgeCall<T>(
+  operation: () => Promise<{ ok: true; data: T } | { ok: false; error: unknown }>,
+): Promise<{ ok: true; data: T } | { ok: false; error: unknown }> {
+  try {
+    return await operation();
+  } catch (error) {
+    return {
+      ok: false,
+      error,
+    };
+  }
+}

@@ -141,6 +141,7 @@
                     :key="`${entry.matchId}-spell-${index}`"
                     :src="spellIcon"
                     :alt="`召唤师技能 ${index + 1}`"
+                    @error="onImageError"
                   >
                 </div>
                 <div class="career-match-rune">
@@ -148,6 +149,7 @@
                     v-if="entry.runeIconUrl"
                     :src="entry.runeIconUrl"
                     alt="主系符文"
+                    @error="onImageError"
                   >
                 </div>
               </div>
@@ -169,6 +171,7 @@
               <img
                 :src="itemIcon"
                 :alt="`装备 ${index + 1}`"
+                @error="onImageError"
               >
             </div>
           </div>
@@ -383,5 +386,14 @@ function formatDate(timestamp: number) {
   return new Date(timestamp).toLocaleString('zh-CN', {
     hour12: false,
   });
+}
+
+function onImageError(event: Event) {
+  const target = event.target as HTMLImageElement | null;
+  if (!target) {
+    return;
+  }
+
+  target.style.visibility = 'hidden';
 }
 </script>

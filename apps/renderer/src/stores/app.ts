@@ -10,7 +10,9 @@ export const useAppStore = defineStore('app', {
   }),
   actions: {
     async hydrate() {
-      const result = await getBridge().getAppInfo();
+      const result = await safeBridgeCall(
+        () => getBridge().getAppInfo(),
+      );
 
       if (result.ok) {
         this.name = result.data.name;
@@ -20,3 +22,16 @@ export const useAppStore = defineStore('app', {
     },
   },
 });
+
+async function safeBridgeCall<T>(
+  operation: () => Promise<{ ok: true; data: T } | { ok: false; error: unknown }>,
+): Promise<{ ok: true; data: T } | { ok: false; error: unknown }> {
+  try {
+    return await operation();
+  } catch (error) {
+    return {
+      ok: false,
+      error,
+    };
+  }
+}

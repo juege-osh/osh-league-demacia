@@ -24,11 +24,14 @@ html,
 body,
 #app {
   min-height: 100vh;
+  width: 100%;
+  overflow-x: hidden;
 }
 
 body {
   margin: 0;
   color: var(--text-primary);
+  overflow-x: hidden;
 }
 
 button,
@@ -62,6 +65,7 @@ a {
 
 .app-content {
   min-width: 0;
+  overflow-x: hidden;
 }
 
 .side-nav {
@@ -651,12 +655,13 @@ a {
 
 .career-match-card {
   display: grid;
-  grid-template-columns: minmax(280px, 0.95fr) minmax(180px, 0.65fr) minmax(320px, 1fr) minmax(220px, 0.8fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(120px, 0.55fr) minmax(220px, 0.95fr) minmax(180px, 0.7fr);
   gap: 16px;
   align-items: center;
   padding: 18px 20px;
   border: 1px solid transparent;
   border-radius: 16px;
+  min-width: 0;
 }
 
 .career-match-card.is-win {
@@ -674,6 +679,7 @@ a {
   align-items: center;
   gap: 16px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .career-match-champion-avatar-wrap {
@@ -754,6 +760,8 @@ a {
   align-items: center;
   gap: 8px;
   align-self: center;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .career-match-spells {
@@ -788,9 +796,10 @@ a {
 
 .career-match-items {
   display: grid;
-  grid-template-columns: repeat(7, 40px);
+  grid-template-columns: repeat(7, minmax(0, 40px));
   gap: 6px;
   justify-content: start;
+  min-width: 0;
 }
 
 .career-item-slot {
@@ -810,6 +819,7 @@ a {
 
 .career-match-meta {
   justify-items: end;
+  min-width: 0;
 }
 
 .career-match-gold {
@@ -862,6 +872,7 @@ a {
   }
 
   .career-match-items {
+    grid-template-columns: repeat(auto-fit, minmax(40px, 40px));
     justify-content: start;
   }
 

@@ -1,5 +1,8 @@
 import { BrowserWindow } from 'electron';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const currentDir = dirname(fileURLToPath(import.meta.url));
 
 export function createMainWindow() {
   return new BrowserWindow({
@@ -10,9 +13,10 @@ export function createMainWindow() {
     title: 'League Demacia',
     backgroundColor: '#0d1526',
     webPreferences: {
-      preload: join(__dirname, '../preload/index.mjs'),
+      preload: join(currentDir, '../preload/index.mjs'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: false,
     },
   });
 }

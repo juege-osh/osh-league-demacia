@@ -111,6 +111,12 @@ interface AssetEntryPayload {
   iconPath: string;
 }
 
+interface AssetCatalog {
+  items: Map<number, string>;
+  spells: Map<number, string>;
+  runes: Map<number, string>;
+}
+
 const dataDragonVersion = '15.12.1';
 const communityDragonBase =
   'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default';
@@ -128,12 +134,6 @@ const championIdMap: Record<number, string> = {
   157: 'Yasuo',
   238: 'Zed',
 };
-
-interface AssetCatalog {
-  items: Map<number, string>;
-  spells: Map<number, string>;
-  runes: Map<number, string>;
-}
 
 let assetCatalogPromise: Promise<AssetCatalog> | null = null;
 const assetDataUrlCache = new Map<string, Promise<string>>();
@@ -397,7 +397,15 @@ export function createLcuLeagueClientProvider(
 
         const games = extractGames(payload);
         const entries = await Promise.all(
-          games.map((game) => mapMatchHistoryEntry(game, puuid, assetCatalog)),
+          games.map((game) =>
+            mapMatchHistoryEntry(
+              game,
+              puuid,
+              lockfile.data,
+              assetCatalog,
+              request === requestLcu,
+            ),
+          ),
         );
         return ok({ entries });
       } catch (error) {
@@ -708,15 +716,15 @@ function getChampionIconUrl(championId?: number): string | undefined {
   return `${communityDragonBase}/v1/champion-icons/${championId}.png`;
 }
 
-function getItemIconUrl(itemId: number): string {
+function getItemFallbackUrl(itemId: number): string {
   return `https://ddragon.leagueoflegends.com/cdn/${dataDragonVersion}/img/item/${itemId}.png`;
 }
 
-function getSummonerSpellIconUrl(spellId: number): string {
+function getSpellFallbackUrl(spellId: number): string {
   return `${communityDragonBase}/v1/summoner-spells/${spellId}.png`;
 }
 
-function getRuneIconUrl(runeId: number): string {
+function getRuneFallbackUrl(runeId: number): string {
   return `${communityDragonBase}/v1/perk-images/styles/${runeId}.png`;
 }
 
@@ -783,7 +791,9 @@ function mapRankedQueue(
 async function mapMatchHistoryEntry(
   game: MatchHistoryEntryPayload,
   puuid: string,
+  lockfile: LeagueLockfileInfo,
   assetCatalog: AssetCatalog | null,
+  shouldInlineAssets: boolean,
 ): Promise<MatchHistoryEntryDto> {
   const participant =
     game.participants?.find((entry) => entry.puuid === puuid) ??
@@ -812,30 +822,31 @@ async function mapMatchHistoryEntry(
     (spellId) => spellId > 0,
   );
 
-  const championAssetUrl = championId ? getChampionIconUrl(championId) : undefined;
-  const shouldInlineAssets = requestIsRuntime(assetCatalog);
-  const championIconUrl = championAssetUrl
-    ? await resolveRenderableAssetUrl(championAssetUrl, shouldInlineAssets)
+  const championIconUrl = championId
+    ? await resolveRenderableAssetUrl(getChampionIconUrl(championId), shouldInlineAssets, lockfile)
     : undefined;
   const spellIconUrls = await Promise.all(
     spellIds.map((spellId) =>
       resolveRenderableAssetUrl(
-        assetCatalog?.spells.get(spellId) ?? getSummonerSpellIconUrl(spellId),
+        assetCatalog?.spells.get(spellId) ?? getSpellFallbackUrl(spellId),
         shouldInlineAssets,
+        lockfile,
       ),
     ),
   );
   const runeIconUrl = stats?.perk0
     ? await resolveRenderableAssetUrl(
-        assetCatalog?.runes.get(stats.perk0) ?? getRuneIconUrl(stats.perk0),
+        assetCatalog?.runes.get(stats.perk0) ?? getRuneFallbackUrl(stats.perk0),
         shouldInlineAssets,
+        lockfile,
       )
     : undefined;
   const itemIconUrls = await Promise.all(
     itemIds.map((itemId) =>
       resolveRenderableAssetUrl(
-        assetCatalog?.items.get(itemId) ?? getItemIconUrl(itemId),
+        assetCatalog?.items.get(itemId) ?? getItemFallbackUrl(itemId),
         shouldInlineAssets,
+        lockfile,
       ),
     ),
   );
@@ -852,7 +863,7 @@ async function mapMatchHistoryEntry(
     championId,
     championIconUrl,
     championLevel: stats?.champLevel,
-    spellIconUrls,
+    spellIconUrls: spellIconUrls.filter(Boolean),
     runeIconUrl,
     kills: stats?.kills ?? 0,
     deaths: stats?.deaths ?? 0,
@@ -863,7 +874,7 @@ async function mapMatchHistoryEntry(
     cs,
     goldEarned: stats?.goldEarned ?? 0,
     itemIds,
-    itemIconUrls,
+    itemIconUrls: itemIconUrls.filter(Boolean),
   };
 }
 
@@ -874,9 +885,9 @@ async function loadAssetCatalog(lockfile: LeagueLockfileInfo): Promise<AssetCata
       requestLcu<AssetEntryPayload[]>(lockfile, '/lol-game-data/assets/v1/summoner-spells.json'),
       requestLcu<AssetEntryPayload[]>(lockfile, '/lol-game-data/assets/v1/perks.json'),
     ]).then(([items, spells, runes]) => ({
-      items: new Map(items.map((entry) => [entry.id, toCommunityDragonUrl(entry.iconPath)])),
-      spells: new Map(spells.map((entry) => [entry.id, toCommunityDragonUrl(entry.iconPath)])),
-      runes: new Map(runes.map((entry) => [entry.id, toCommunityDragonUrl(entry.iconPath)])),
+      items: new Map(items.map((entry) => [entry.id, normalizeAssetPath(entry.iconPath)])),
+      spells: new Map(spells.map((entry) => [entry.id, normalizeAssetPath(entry.iconPath)])),
+      runes: new Map(runes.map((entry) => [entry.id, normalizeAssetPath(entry.iconPath)])),
     }));
   }
 
@@ -898,29 +909,24 @@ async function loadAssetCatalogSafely(
   }
 }
 
-function toCommunityDragonUrl(iconPath: string): string {
-  const normalized = iconPath
-    .replace(/\\/g, '/')
-    .replace(/^\/lol-game-data\/assets/i, '')
-    .replace(/^\/+/, '/');
+function normalizeAssetPath(iconPath: string): string {
+  const normalized = iconPath.replace(/\\/g, '/');
 
-  return `${communityDragonBase}${normalized}`;
-}
-
-async function getStableAssetUrl(url: string): Promise<string> {
-  const cached = assetDataUrlCache.get(url);
-  if (cached) {
-    return await cached;
+  if (normalized.startsWith('/')) {
+    return normalized;
   }
 
-  const promise = fetchAssetAsDataUrl(url);
-  assetDataUrlCache.set(url, promise);
-  return await promise;
+  if (normalized.startsWith('lol-game-data/assets/')) {
+    return `/${normalized}`;
+  }
+
+  return `/lol-game-data/assets/${normalized.replace(/^\/+/, '')}`;
 }
 
 async function resolveRenderableAssetUrl(
-  url: string,
+  url: string | undefined,
   shouldInline: boolean,
+  lockfile?: LeagueLockfileInfo,
 ): Promise<string> {
   if (!url) {
     return '';
@@ -931,25 +937,61 @@ async function resolveRenderableAssetUrl(
   }
 
   try {
-    return await getStableAssetUrl(url);
+    return await getStableAssetUrl(url, lockfile);
   } catch {
     return url;
   }
 }
 
-function requestIsRuntime(assetCatalog: AssetCatalog | null): boolean {
-  return assetCatalog !== null;
+async function getStableAssetUrl(
+  url: string,
+  lockfile?: LeagueLockfileInfo,
+): Promise<string> {
+  const cacheKey = lockfile ? `${lockfile.port}:${url}` : url;
+  const cached = assetDataUrlCache.get(cacheKey);
+  if (cached) {
+    return await cached;
+  }
+
+  const promise = fetchAssetAsDataUrl(url, lockfile);
+  assetDataUrlCache.set(cacheKey, promise);
+  return await promise;
 }
 
-async function fetchAssetAsDataUrl(url: string): Promise<string> {
+async function fetchAssetAsDataUrl(
+  url: string,
+  lockfile?: LeagueLockfileInfo,
+): Promise<string> {
   return await new Promise<string>((resolve, reject) => {
+    const requestOptions = lockfile
+      ? {
+          protocol: `${lockfile.protocol}:`,
+          hostname: '127.0.0.1',
+          port: lockfile.port,
+          path: url,
+          method: 'GET' as const,
+          rejectUnauthorized: false,
+          timeout: 3000,
+          headers: {
+            Authorization: `Basic ${Buffer.from(`riot:${lockfile.password}`).toString('base64')}`,
+          },
+        }
+      : {
+          ...new URL(url),
+          rejectUnauthorized: false,
+          timeout: 3000,
+        };
+
     const req = httpsRequest(
-      url,
-      {
-        rejectUnauthorized: false,
-        timeout: 5000,
-      },
+      requestOptions,
       (response) => {
+        const status = response.statusCode ?? 500;
+        if (status < 200 || status >= 300) {
+          response.resume();
+          reject(new Error(`Asset request failed with status ${status}`));
+          return;
+        }
+
         const chunks: Buffer[] = [];
         response.on('data', (chunk) => {
           chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));

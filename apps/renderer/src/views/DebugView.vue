@@ -6,7 +6,7 @@
       </p>
       <h1>桥接诊断</h1>
       <p>
-        这个页面会直接展示当前应用、设置和 League 相关结果，方便你不打开开发者工具也能快速排查问题。
+        这里展示应用、设置、League 连接和战绩请求结果，方便快速定位客户端连接问题。
       </p>
     </div>
 
@@ -22,6 +22,10 @@
       <article class="debug-card">
         <h2>League 快照</h2>
         <pre>{{ snapshotJson }}</pre>
+      </article>
+      <article class="debug-card">
+        <h2>连接诊断</h2>
+        <pre>{{ connectionDiagnosticsJson }}</pre>
       </article>
       <article class="debug-card">
         <h2>接受对局状态</h2>
@@ -72,6 +76,10 @@ const settingsJson = computed(() =>
 
 const snapshotJson = computed(() =>
   JSON.stringify(leagueStore.snapshot, null, 2),
+);
+
+const connectionDiagnosticsJson = computed(() =>
+  JSON.stringify(leagueStore.connectionDiagnosticsResult, null, 2),
 );
 
 const readyCheckJson = computed(() =>
