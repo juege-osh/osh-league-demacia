@@ -12,6 +12,13 @@ export function createMockLeagueClientProvider(): LeagueClientProvider {
     async getCurrentSummoner() {
       return ok(null);
     },
+    async getRankedStatsByPuuid() {
+      return ok({
+        soloDuo: null,
+        flex: null,
+        tft: null,
+      });
+    },
     async getGameflowPhase() {
       return ok({ phase: 'None' });
     },
@@ -35,6 +42,14 @@ export function createMockLeagueClientProvider(): LeagueClientProvider {
         displayName: name,
         gameName: name,
         tagLine: '',
+        puuid: 'mock-puuid',
+      });
+    },
+    async resolveSummonerByRiotId(gameName: string, tagLine: string) {
+      return ok({
+        displayName: `${gameName}#${tagLine}`,
+        gameName,
+        tagLine,
         puuid: 'mock-puuid',
       });
     },

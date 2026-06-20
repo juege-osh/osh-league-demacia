@@ -5,6 +5,7 @@ export const ipcChannels = {
   leagueGetClientStatus: 'league:getClientStatus',
   leagueGetDashboardSnapshot: 'league:getDashboardSnapshot',
   leagueGetCurrentSummoner: 'league:getCurrentSummoner',
+  leagueGetCurrentSummonerRankedStats: 'league:getCurrentSummonerRankedStats',
   leagueGetGameflowPhase: 'league:getGameflowPhase',
   leagueGetReadyCheckState: 'league:getReadyCheckState',
   leagueAcceptReadyCheck: 'league:acceptReadyCheck',
@@ -14,4 +15,5 @@ export const ipcChannels = {
     'league:getCurrentSummonerMatchHistory',
   leagueGetSummonerMatchHistoryByRiotId:
     'league:getSummonerMatchHistoryByRiotId',
+  leagueGetConnectionDiagnostics: 'league:getConnectionDiagnostics',
 } as const;

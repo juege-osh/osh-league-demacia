@@ -27,6 +27,16 @@ async function handleIpc<T>(operation: () => Promise<T> | T): Promise<Result<T>>
   }
 }
 
+async function handleIpcResult<T>(
+  operation: () => Promise<Result<T>> | Result<T>,
+): Promise<Result<T>> {
+  try {
+    return await operation();
+  } catch (error) {
+    return err(normalizeError(error));
+  }
+}
+
 export function registerIpcHandlers(
   container: ReturnType<typeof createServiceContainer>,
 ) {
@@ -51,19 +61,42 @@ export function registerIpcHandlers(
   );
   ipcMain.handle(
     ipcChannels.leagueGetCurrentSummoner,
-    () => handleIpc(() => container.leagueClientProvider.getCurrentSummoner()),
+    () => handleIpcResult(() => container.leagueClientProvider.getCurrentSummoner()),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueGetCurrentSummonerRankedStats,
+    async () =>
+      handleIpcResult(async () => {
+        const summonerResult = await container.leagueClientProvider.getCurrentSummoner();
+        if (!summonerResult.ok) {
+          return err(summonerResult.error);
+        }
+
+        if (!summonerResult.data) {
+          return err(
+            createAppError(
+              'LEAGUE_CURRENT_SUMMONER_NOT_AVAILABLE',
+              'Current summoner is not available.',
+            ),
+          );
+        }
+
+        return container.leagueClientProvider.getRankedStatsByPuuid(
+          summonerResult.data.puuid,
+        );
+      }),
   );
   ipcMain.handle(
     ipcChannels.leagueGetGameflowPhase,
-    () => handleIpc(() => container.leagueClientProvider.getGameflowPhase()),
+    () => handleIpcResult(() => container.leagueClientProvider.getGameflowPhase()),
   );
   ipcMain.handle(
     ipcChannels.leagueGetReadyCheckState,
-    () => handleIpc(() => container.leagueClientProvider.getReadyCheckState()),
+    () => handleIpcResult(() => container.leagueClientProvider.getReadyCheckState()),
   );
   ipcMain.handle(
     ipcChannels.leagueAcceptReadyCheck,
-    () => handleIpc(() => container.leagueClientProvider.acceptReadyCheck()),
+    () => handleIpcResult(() => container.leagueClientProvider.acceptReadyCheck()),
   );
   ipcMain.handle(
     ipcChannels.leagueGetAutomationStatus,
@@ -76,15 +109,20 @@ export function registerIpcHandlers(
   );
   ipcMain.handle(
     ipcChannels.leagueGetCurrentSummonerMatchHistory,
-    () => handleIpc(() => container.matchHistoryService.getCurrentSummonerMatchHistory()),
+    () => handleIpcResult(() => container.matchHistoryService.getCurrentSummonerMatchHistory()),
   );
   ipcMain.handle(
     ipcChannels.leagueGetSummonerMatchHistoryByRiotId,
     (_event, payload: { gameName: string; tagLine: string }) =>
-      handleIpc(() =>
-        container.matchHistoryService.getSummonerMatchHistoryByName(
+      handleIpcResult(() =>
+        container.matchHistoryService.getSummonerMatchHistoryByRiotId(
           payload.gameName,
+          payload.tagLine,
         ),
       ),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueGetConnectionDiagnostics,
+    () => handleIpc(() => container.leagueConnectionDiagnosticsService.getDiagnostics()),
   );
 }

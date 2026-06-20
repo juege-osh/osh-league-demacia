@@ -6,7 +6,7 @@
       </p>
       <h1>最近战绩</h1>
       <p>
-        这里会展示当前登录账号最近战绩，并支持查询其他召唤师最近战绩。
+        这里会展示当前登录账号最近战绩，并支持通过 Riot ID 查询其他用户最近战绩。
       </p>
     </div>
 
@@ -19,7 +19,7 @@
         <input
           v-model="searchInput"
           class="match-search-input"
-          placeholder="例如 召唤师名#标签"
+          placeholder="例如 Summoner#KR1"
           type="text"
         >
         <button
@@ -42,15 +42,15 @@
           <strong>{{ entry.championName }}</strong>
           <span>{{ entry.queueType }}</span>
           <span>{{ entry.kills }}/{{ entry.deaths }}/{{ entry.assists }}</span>
-          <span>{{ entry.win ? '胜利' : '失败' }}</span>
+          <span>{{ entry.win ? '胜利' : '失利' }}</span>
         </li>
       </ul>
       <p v-else-if="searchedError">
         {{ searchedError }}
       </p>
       <p v-else>
-        输入“名字#标签”查询其他用户最近战绩，优先走当前大区客户端本地查询。
-        如果查不到，请确认目标用户与你处于同一大区客户端环境。
+        输入精确 Riot ID，格式为 `gameName#tagLine`。当前实现优先通过本地客户端同大区能力查询，
+        如果查不到，请先确认目标用户与你处于同一客户端环境。
       </p>
     </section>
 
@@ -68,9 +68,12 @@
           <strong>{{ entry.championName }}</strong>
           <span>{{ entry.queueType }}</span>
           <span>{{ entry.kills }}/{{ entry.deaths }}/{{ entry.assists }}</span>
-          <span>{{ entry.win ? '胜利' : '失败' }}</span>
+          <span>{{ entry.win ? '胜利' : '失利' }}</span>
         </li>
       </ul>
+      <p v-else-if="currentMatchHistoryError">
+        {{ currentMatchHistoryError }}
+      </p>
       <p v-else>
         当前还没有可展示的战绩数据。
       </p>
@@ -99,6 +102,12 @@ const searchedEntries = computed(() =>
 const searchedError = computed(() =>
   leagueStore.searchedMatchHistoryResult && !leagueStore.searchedMatchHistoryResult.ok
     ? leagueStore.searchedMatchHistoryResult.error.message
+    : '',
+);
+
+const currentMatchHistoryError = computed(() =>
+  leagueStore.matchHistoryResult && !leagueStore.matchHistoryResult.ok
+    ? leagueStore.matchHistoryResult.error.message
     : '',
 );
 

@@ -6,6 +6,10 @@ export interface MatchHistoryService {
   getCurrentSummonerMatchHistory(): Promise<Result<MatchHistoryDto>>;
   getSummonerMatchHistoryByPuuid(puuid: string): Promise<Result<MatchHistoryDto>>;
   getSummonerMatchHistoryByName(name: string): Promise<Result<MatchHistoryDto>>;
+  getSummonerMatchHistoryByRiotId(
+    gameName: string,
+    tagLine: string,
+  ): Promise<Result<MatchHistoryDto>>;
 }
 
 export function createMatchHistoryService(
@@ -36,6 +40,19 @@ export function createMatchHistoryService(
 
     async getSummonerMatchHistoryByName(name: string) {
       const summonerResult = await provider.resolveSummonerByName(name);
+
+      if (!summonerResult.ok) {
+        return err(summonerResult.error);
+      }
+
+      return provider.getMatchHistoryByPuuid(summonerResult.data.puuid);
+    },
+
+    async getSummonerMatchHistoryByRiotId(gameName: string, tagLine: string) {
+      const summonerResult = await provider.resolveSummonerByRiotId(
+        gameName,
+        tagLine,
+      );
 
       if (!summonerResult.ok) {
         return err(summonerResult.error);

@@ -40,4 +40,29 @@ describe('createMatchHistoryService', () => {
 
     expect(result.ok).toBe(true);
   });
+
+  it('gets match history by riot id', async () => {
+    const provider = {
+      resolveSummonerByRiotId: vi.fn().mockResolvedValue(
+        ok({
+          displayName: 'Tester#KR1',
+          gameName: 'Tester',
+          tagLine: 'KR1',
+          puuid: 'puuid-2',
+        }),
+      ),
+      getMatchHistoryByPuuid: vi.fn().mockResolvedValue(
+        ok({
+          entries: [],
+        }),
+      ),
+    };
+
+    const service = createMatchHistoryService(provider as never);
+    const result = await service.getSummonerMatchHistoryByRiotId('Tester', 'KR1');
+
+    expect(result.ok).toBe(true);
+    expect(provider.resolveSummonerByRiotId).toHaveBeenCalledWith('Tester', 'KR1');
+    expect(provider.getMatchHistoryByPuuid).toHaveBeenCalledWith('puuid-2');
+  });
 });
