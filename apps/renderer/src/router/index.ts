@@ -5,7 +5,6 @@ import DebugView from '@/views/DebugView.vue';
 import HistoryView from '@/views/HistoryView.vue';
 import MatchView from '@/views/MatchView.vue';
 import OpggView from '@/views/OpggView.vue';
-import SettingsView from '@/views/SettingsView.vue';
 import ToolsView from '@/views/ToolsView.vue';
 
 export const router = createRouter({
@@ -20,7 +19,7 @@ export const router = createRouter({
     { path: '/live-game', component: MatchView, meta: { title: '对局信息' } },
     { path: '/opgg', component: OpggView, meta: { title: 'OP.GG' } },
     { path: '/tools', component: ToolsView, meta: { title: '其他功能' } },
-    { path: '/settings', component: SettingsView, meta: { title: '设置' } },
+    { path: '/settings', redirect: '/client' },
     { path: '/debug', component: DebugView, meta: { title: '调试' } },
   ],
 });

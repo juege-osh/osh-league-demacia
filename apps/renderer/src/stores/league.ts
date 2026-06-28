@@ -463,13 +463,17 @@ async function callOptionalBridgeMethod<T>(
   return await (method as (...runtimeArgs: unknown[]) => Promise<Result<T>>)(...args);
 }
 
-function mergeMatchHistoryResult(
+export function mergeMatchHistoryResult(
   previousResult: Result<MatchHistoryDto> | null,
   nextResult: Result<MatchHistoryDto>,
   append = false,
 ): Result<MatchHistoryDto> {
-  if (!append || !previousResult?.ok || !nextResult.ok) {
+  if (!append || !previousResult?.ok) {
     return nextResult;
+  }
+
+  if (!nextResult.ok) {
+    return previousResult;
   }
 
   const entriesByMatchId = new Map(

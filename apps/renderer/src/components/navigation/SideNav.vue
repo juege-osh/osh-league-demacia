@@ -14,18 +14,6 @@
       />
     </button>
 
-    <div class="side-nav__brand">
-      <img
-        class="side-nav__crest"
-        src="@/assets/brand/app-icon-256.png"
-        alt=""
-        aria-hidden="true"
-      >
-      <div class="side-nav__brand-copy">
-        <h1>League Demacia</h1>
-      </div>
-    </div>
-
     <nav
       class="side-nav__links"
       aria-label="主导航"
@@ -40,12 +28,22 @@
         :title="collapsed ? item.label : undefined"
       >
         <span
+          v-if="item.icon === 'opgg'"
+          class="side-nav__icon side-nav__icon--opgg"
+          aria-hidden="true"
+        >
+          <img
+            :src="opggIconUrl"
+            alt=""
+          >
+        </span>
+        <span
+          v-else
           :class="['side-nav__icon', `side-nav__icon--${item.icon}`]"
           aria-hidden="true"
         />
         <span class="side-nav__link-copy-wrap">
           <span class="side-nav__link-title">{{ item.label }}</span>
-          <span class="side-nav__link-copy">{{ item.copy }}</span>
         </span>
       </RouterLink>
     </nav>
@@ -55,6 +53,7 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router';
 
+import opggIconUrl from '@/assets/icons/opgg.svg';
 import { useLeagueStore } from '@/stores/league';
 
 type NavIcon =
@@ -63,26 +62,23 @@ type NavIcon =
   | 'history'
   | 'match'
   | 'opgg'
-  | 'tools'
-  | 'settings';
+  | 'tools';
 
 interface NavItem {
   to: string;
   label: string;
-  copy: string;
   icon: NavIcon;
 }
 
 const collapsed = defineModel<boolean>('collapsed', { default: false });
 const leagueStore = useLeagueStore();
 const navItems: NavItem[] = [
-  { to: '/client', label: '客户端', copy: '查看 LCU 连接与账号信息', icon: 'client' },
-  { to: '/career', label: '生涯', copy: '查看段位信息与近期对局', icon: 'career' },
-  { to: '/match', label: '战绩', copy: '查询自己与他人的历史战绩', icon: 'history' },
-  { to: '/live-game', label: '对局信息', copy: '查看当前选人或对局中的玩家信息', icon: 'match' },
-  { to: '/opgg', label: 'OP.GG', copy: '查看韩服英雄胜率与克制关系', icon: 'opgg' },
-  { to: '/tools', label: '其他功能', copy: '配置选人阶段自动化功能', icon: 'tools' },
-  { to: '/settings', label: '设置', copy: '桌面与功能偏好设置', icon: 'settings' },
+  { to: '/client', label: '客户端', icon: 'client' },
+  { to: '/career', label: '生涯', icon: 'career' },
+  { to: '/match', label: '战绩', icon: 'history' },
+  { to: '/live-game', label: '对局信息', icon: 'match' },
+  { to: '/opgg', label: 'OP.GG', icon: 'opgg' },
+  { to: '/tools', label: '其他功能', icon: 'tools' },
 ];
 
 function resolveTarget(path: string) {

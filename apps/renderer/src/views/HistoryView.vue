@@ -309,6 +309,12 @@ import inhibitorIcon from '@/assets/icons/inhibitor.svg';
 import kdaIcon from '@/assets/icons/kda.svg';
 import towerIcon from '@/assets/icons/tower.svg';
 import { shouldLoadCurrentHistoryAfterConnection } from '@/composables/historyAutoLoad';
+import {
+  createInitialHistoryPageRequest,
+  createNextHistoryPageRequest,
+  historyBackgroundLoadSize,
+  historyPageSize,
+} from '@/composables/historyPagination';
 import { useLeagueStore } from '@/stores/league';
 
 const leagueStore = useLeagueStore();
@@ -319,6 +325,9 @@ const isHistoryViewActive = ref(true);
 const isLoadingMoreHistory = ref(false);
 const isLoadingCurrentHistory = ref(false);
 const isLoadingMatchDetail = ref(false);
+const isPrefetchingHistory = ref(false);
+const hasReachedHistoryEnd = ref(false);
+const historyPrefetchRunId = ref(0);
 const objectiveIcons = {
   tower: towerIcon,
   dragon: dragonIcon,
@@ -343,7 +352,7 @@ const isFilterMenuOpen = ref(false);
 const currentPage = ref(1);
 const searchInput = ref('');
 const isSearching = ref(false);
-const pageSize = 10;
+const pageSize = historyPageSize;
 const filterOptions: Array<{ value: HistoryFilter; label: string }> = [
   { value: 'all', label: '全部' },
   { value: 'soloDuo', label: '单排/双排' },
@@ -387,7 +396,10 @@ const canLoadMoreHistory = computed(() =>
   Boolean(activeHistoryResult.value?.ok && activeHistoryResult.value.data.hasMore),
 );
 const isNextPageDisabled = computed(
-  () => isLoadingMoreHistory.value || (currentPage.value >= totalPages.value && !canLoadMoreHistory.value),
+  () =>
+    isLoadingMoreHistory.value ||
+    (currentPage.value >= totalPages.value &&
+      (isPrefetchingHistory.value || !canLoadMoreHistory.value)),
 );
 
 const pagedEntries = computed(() => {
@@ -438,7 +450,10 @@ const isInitializingDetail = computed(() =>
   isLoadingMatchDetail.value ||
   (Boolean(getRequestedMatchId()) &&
     selectedMatchId.value === '' &&
-    (entries.value.length === 0 || isSearching.value || isLoadingCurrentHistory.value)),
+    (entries.value.length === 0 ||
+      isSearching.value ||
+      isLoadingCurrentHistory.value ||
+      isPrefetchingHistory.value)),
 );
 const shouldAutoSelectFirstMatch = computed(() => !getRequestedMatchId() && !searchedPuuid.value && !searchedRiotId.value);
 
@@ -469,6 +484,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   isHistoryViewActive.value = false;
+  resetHistoryPrefetchState();
 });
 
 watch(selectedFilter, async () => {
@@ -482,9 +498,8 @@ watch(pagedEntries, async (nextEntries) => {
     return;
   }
 
-  const requestedMatchId = getRequestedMatchId();
   const stillSelected = entries.value.some((entry) => entry.matchId === selectedMatchId.value);
-  if (!stillSelected || (requestedMatchId && requestedMatchId !== selectedMatchId.value)) {
+  if (!stillSelected) {
     await selectRequestedOrFirstMatch();
   }
 });
@@ -623,12 +638,13 @@ async function searchMatchHistory() {
 }
 
 async function runMatchHistorySearch(riotId: string, syncRoute: boolean) {
+  resetHistoryPrefetchState();
   isSearching.value = true;
   selectedMatchId.value = '';
   currentPage.value = 1;
 
   try {
-    await leagueStore.searchMatchHistoryByRiotId(riotId, createMatchHistoryPageRequest(0));
+    await leagueStore.searchMatchHistoryByRiotId(riotId, createInitialHistoryPageRequest());
 
     if (syncRoute && canSyncHistoryRoute()) {
       await router.replace({
@@ -641,6 +657,7 @@ async function runMatchHistorySearch(riotId: string, syncRoute: boolean) {
     }
 
     await selectRequestedOrFirstMatch();
+    startHistoryPrefetch();
   } finally {
     isSearching.value = false;
   }
@@ -651,6 +668,7 @@ async function runMatchHistorySearchByPuuid(
   displayName: string,
   syncRoute: boolean,
 ) {
+  resetHistoryPrefetchState();
   isSearching.value = true;
   selectedMatchId.value = '';
   currentPage.value = 1;
@@ -659,7 +677,7 @@ async function runMatchHistorySearchByPuuid(
     await leagueStore.searchMatchHistoryByPuuid(
       puuid,
       displayName,
-      createMatchHistoryPageRequest(0),
+      createInitialHistoryPageRequest(),
     );
 
     if (syncRoute && canSyncHistoryRoute()) {
@@ -673,6 +691,7 @@ async function runMatchHistorySearchByPuuid(
     }
 
     await selectRequestedOrFirstMatch();
+    startHistoryPrefetch();
   } finally {
     isSearching.value = false;
   }
@@ -706,6 +725,7 @@ async function selectPlayerHistory(player: {
 }
 
 function clearSearchedMatchHistory() {
+  resetHistoryPrefetchState();
   leagueStore.searchedSummoner = null;
   leagueStore.searchedMatchHistoryResult = null;
 }
@@ -778,9 +798,11 @@ async function loadCurrentHistoryAfterConnection() {
   }
 
   isLoadingCurrentHistory.value = true;
+  resetHistoryPrefetchState();
   try {
-    await leagueStore.loadCurrentSummonerMatchHistory(createMatchHistoryPageRequest(0));
+    await leagueStore.loadCurrentSummonerMatchHistory(createInitialHistoryPageRequest());
     await selectRequestedOrFirstMatch();
+    startHistoryPrefetch();
   } finally {
     isLoadingCurrentHistory.value = false;
   }
@@ -864,21 +886,79 @@ async function goNextPage() {
   const loadedPageCount = totalPages.value;
 
   if (nextPage > loadedPageCount) {
-    const loaded = await loadMoreHistoryEntries();
+    const loaded = await loadMoreHistoryEntries({ showLoading: true });
     if (!loaded) {
       return;
     }
   }
 
   currentPage.value = Math.min(totalPages.value, nextPage);
+  await selectFirstVisibleMatch();
 }
 
-async function loadMoreHistoryEntries() {
+function resetHistoryPrefetchState() {
+  historyPrefetchRunId.value += 1;
+  isPrefetchingHistory.value = false;
+  hasReachedHistoryEnd.value = false;
+}
+
+function startHistoryPrefetch() {
+  if (
+    isPrefetchingHistory.value ||
+    hasReachedHistoryEnd.value ||
+    !activeHistoryResult.value?.ok ||
+    !activeHistoryResult.value.data.hasMore
+  ) {
+    return;
+  }
+
+  const runId = historyPrefetchRunId.value;
+  void prefetchHistoryEntries(runId);
+}
+
+async function prefetchHistoryEntries(runId: number) {
+  isPrefetchingHistory.value = true;
+
+  try {
+    while (
+      runId === historyPrefetchRunId.value &&
+      activeHistoryResult.value?.ok &&
+      activeHistoryResult.value.data.hasMore
+    ) {
+      const beforeCount = entries.value.length;
+      const loaded = await loadMoreHistoryEntries({ showLoading: false });
+      if (!loaded || runId !== historyPrefetchRunId.value) {
+        return;
+      }
+
+      const loadedCount = entries.value.length - beforeCount;
+      if (loadedCount <= 0 || loadedCount < historyBackgroundLoadSize) {
+        hasReachedHistoryEnd.value = true;
+        return;
+      }
+
+      await delay(250);
+    }
+
+    if (!activeHistoryResult.value?.ok || !activeHistoryResult.value.data.hasMore) {
+      hasReachedHistoryEnd.value = true;
+    }
+  } finally {
+    if (runId === historyPrefetchRunId.value) {
+      isPrefetchingHistory.value = false;
+    }
+  }
+}
+
+async function loadMoreHistoryEntries(options: { showLoading?: boolean } = {}) {
   if (!activeHistoryResult.value?.ok || !activeHistoryResult.value.data.hasMore) {
     return false;
   }
 
-  isLoadingMoreHistory.value = true;
+  if (options.showLoading ?? true) {
+    isLoadingMoreHistory.value = true;
+  }
+
   const nextStartIndex =
     activeHistoryResult.value.data.nextStartIndex ?? entries.value.length;
 
@@ -887,7 +967,7 @@ async function loadMoreHistoryEntries() {
       await leagueStore.searchMatchHistoryByPuuid(
         searchedPuuid.value,
         searchedRiotId.value || leagueStore.searchedSummoner || searchedPuuid.value,
-        createMatchHistoryPageRequest(nextStartIndex),
+        createNextHistoryPageRequest(nextStartIndex),
         { append: true },
       );
       return true;
@@ -896,27 +976,28 @@ async function loadMoreHistoryEntries() {
     if (searchedRiotId.value) {
       await leagueStore.searchMatchHistoryByRiotId(
         searchedRiotId.value,
-        createMatchHistoryPageRequest(nextStartIndex),
+        createNextHistoryPageRequest(nextStartIndex),
         { append: true },
       );
       return true;
     }
 
     await leagueStore.loadCurrentSummonerMatchHistory(
-      createMatchHistoryPageRequest(nextStartIndex),
+      createNextHistoryPageRequest(nextStartIndex),
       { append: true },
     );
     return true;
   } finally {
-    isLoadingMoreHistory.value = false;
+    if (options.showLoading ?? true) {
+      isLoadingMoreHistory.value = false;
+    }
   }
 }
 
-function createMatchHistoryPageRequest(startIndex: number) {
-  return {
-    startIndex,
-    count: pageSize,
-  };
+function delay(milliseconds: number) {
+  return new Promise<void>((resolve) => {
+    window.setTimeout(resolve, milliseconds);
+  });
 }
 
 function isCurrentPlayer(puuid?: string) {

@@ -15,8 +15,6 @@ export function createAutoAcceptLoop(
   let timer: NodeJS.Timeout | null = null;
   let lastAcceptSignature: string | null = null;
   let readyCheckSeenAt: number | null = null;
-  let lastBanActionId: number | null = null;
-  let lastHoverActionSignature: string | null = null;
 
   async function tick() {
     const status = automationState.getStatus();
@@ -27,17 +25,6 @@ export function createAutoAcceptLoop(
       readyCheckSeenAt = null;
     }
 
-    if (status.autoAcceptTradeRequestsEnabled) {
-      await runTradeAutomation();
-    }
-
-    if (status.autoHoverChampionEnabled && status.hoverChampionId) {
-      await runHoverAutomation(status.hoverChampionId);
-    }
-
-    if (status.autoBanChampionEnabled && status.banChampionId) {
-      await runBanAutomation(status.banChampionId);
-    }
   }
 
   async function runReadyCheckAutomation(status: ReturnType<AutomationState['getStatus']>) {
@@ -78,56 +65,6 @@ export function createAutoAcceptLoop(
 
     if (!result.ok) {
       automationState.setLastError(result.error.message);
-    }
-  }
-
-  async function runTradeAutomation() {
-    const result = await provider.acceptChampionSelectTradeRequests();
-    if (!result.ok) {
-      automationState.setLastError(result.error.message);
-      return;
-    }
-
-    if (result.data.completed > 0) {
-      automationState.setLastAction(
-        `Accepted ${result.data.completed} champion select exchange request(s) at ${new Date().toISOString()}`,
-      );
-      automationState.setLastError(null);
-    }
-  }
-
-  async function runHoverAutomation(championId: number) {
-    const result = await provider.hoverChampion(championId);
-    if (!result.ok) {
-      automationState.setLastError(result.error.message);
-      return;
-    }
-
-    if (result.data.completed > 0) {
-      const signature = `${result.data.actionId ?? 0}:${championId}`;
-      if (signature !== lastHoverActionSignature) {
-        lastHoverActionSignature = signature;
-        automationState.setLastAction(
-          `Hovered champion ${championId} at ${new Date().toISOString()}`,
-        );
-      }
-      automationState.setLastError(null);
-    }
-  }
-
-  async function runBanAutomation(championId: number) {
-    const result = await provider.banChampion(championId);
-    if (!result.ok) {
-      automationState.setLastError(result.error.message);
-      return;
-    }
-
-    if (result.data.completed > 0 && result.data.actionId !== lastBanActionId) {
-      lastBanActionId = result.data.actionId ?? null;
-      automationState.setLastAction(
-        `Banned champion ${championId} at ${new Date().toISOString()}`,
-      );
-      automationState.setLastError(null);
     }
   }
 
