@@ -63,6 +63,31 @@ describe('createMatchHistoryService', () => {
 
     expect(result.ok).toBe(true);
     expect(provider.resolveSummonerByRiotId).toHaveBeenCalledWith('Tester', 'KR1');
-    expect(provider.getMatchHistoryByPuuid).toHaveBeenCalledWith('puuid-2');
+    expect(provider.getMatchHistoryByPuuid).toHaveBeenCalledWith('puuid-2', undefined);
+  });
+
+  it('passes pagination when getting match history by riot id', async () => {
+    const provider = {
+      resolveSummonerByRiotId: vi.fn().mockResolvedValue(
+        ok({
+          displayName: 'Tester#KR1',
+          gameName: 'Tester',
+          tagLine: 'KR1',
+          puuid: 'puuid-2',
+        }),
+      ),
+      getMatchHistoryByPuuid: vi.fn().mockResolvedValue(
+        ok({
+          entries: [],
+        }),
+      ),
+    };
+
+    const service = createMatchHistoryService(provider as never);
+    const page = { startIndex: 30, count: 10 };
+    const result = await service.getSummonerMatchHistoryByRiotId('Tester', 'KR1', page);
+
+    expect(result.ok).toBe(true);
+    expect(provider.getMatchHistoryByPuuid).toHaveBeenCalledWith('puuid-2', page);
   });
 });

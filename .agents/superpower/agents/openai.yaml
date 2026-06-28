@@ -1,0 +1,3 @@
+display_name: Superpower
+short_description: 按仓库 superpowers 计划与设计文档推进实现
+default_prompt: 使用 superpower skill，先读取相关计划与设计文档，再按复选框步骤推进实现并同步更新计划状态。

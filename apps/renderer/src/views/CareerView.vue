@@ -32,7 +32,6 @@
               {{ copyButtonText }}
             </button>
           </div>
-          <p class="career-tagline">{{ summonerTagText }}</p>
           <div class="career-xp-row">
             <div class="career-xp-bar">
               <span
@@ -45,16 +44,39 @@
         </div>
       </div>
 
-      <button
-        class="settings-submit"
-        type="button"
-        @click="refreshCareer"
-      >
-        刷新
-      </button>
+      <div class="career-actions">
+        <button
+          v-if="isViewingOtherSummoner"
+          class="career-secondary-button"
+          type="button"
+          @click="backToSelf"
+        >
+          回到自己
+        </button>
+        <button
+          class="settings-submit"
+          type="button"
+          @click="refreshCareer"
+        >
+          刷新
+        </button>
+        <RouterLink
+          class="career-secondary-button"
+          :to="historyLink"
+        >
+          历史战绩
+        </RouterLink>
+      </div>
     </header>
 
     <section class="debug-card career-rank-card">
+      <p
+        v-if="careerProfileError"
+        class="career-error"
+      >
+        {{ careerProfileError }}
+      </p>
+
       <div class="career-section-header">
         <h2>段位信息</h2>
         <span>仅展示当前可获取的排位队列</span>
@@ -88,11 +110,11 @@
 
     <section class="debug-card career-matches-card">
       <div class="career-section-header">
-        <h2>近期对局（最近 {{ entries.length }} 场）</h2>
+        <h2>近期对局（最近 {{ recentEntries.length }} 场）</h2>
         <div class="career-recent-summary">
-          <strong>胜: {{ recentWins }}</strong>
-          <strong>负: {{ recentLosses }}</strong>
-          <span>KDA: {{ recentKills }} / {{ recentDeaths }} / {{ recentAssists }}（{{ recentKdaValue }}）</span>
+          <strong>胜 {{ recentWins }}</strong>
+          <strong>负 {{ recentLosses }}</strong>
+          <span>KDA：{{ recentKills }} / {{ recentDeaths }} / {{ recentAssists }}（{{ recentKdaValue }}）</span>
         </div>
       </div>
 
@@ -104,13 +126,18 @@
       </p>
 
       <ul
-        v-else-if="entries.length > 0"
+        v-else-if="recentEntries.length > 0"
         class="career-match-list"
       >
         <li
-          v-for="entry in entries"
+          v-for="entry in recentEntries"
           :key="entry.matchId"
           :class="['career-match-card', entry.win ? 'is-win' : 'is-loss']"
+          tabindex="0"
+          role="button"
+          @click="openMatchDetail(entry.matchId)"
+          @keydown.enter.prevent="openMatchDetail(entry.matchId)"
+          @keydown.space.prevent="openMatchDetail(entry.matchId)"
         >
           <div class="career-match-primary">
             <div class="career-match-champion-avatar-wrap">
@@ -131,8 +158,10 @@
             </div>
 
             <div class="career-match-summary">
-              <strong class="career-match-result">{{ entry.win ? '胜利' : '失利' }}</strong>
-              <p>{{ entry.queueLabel ?? formatQueue(entry.queueType, entry.queueId) }}</p>
+              <div class="career-match-summary__headline">
+                <strong class="career-match-result">{{ entry.win ? '胜利' : '失败' }}</strong>
+                <p class="career-match-queue">{{ entry.queueLabel ?? formatQueue(entry.queueType, entry.queueId) }}</p>
+              </div>
 
               <div class="career-match-loadout">
                 <div class="career-match-spells">
@@ -178,12 +207,24 @@
 
           <div class="career-match-meta">
             <div class="career-match-gold">
+              <span class="career-match-meta__icon" title="金币">
+                <img :src="careerMetaIcons.gold" alt="金币">
+              </span>
               <strong>{{ formatGold(entry.goldEarned ?? 0) }}</strong>
-              <span>金币</span>
             </div>
             <div class="career-match-map">
+              <span class="career-match-meta__icon" title="地图与位置">
+                <img :src="careerMetaIcons.map" alt="地图与位置">
+              </span>
               <strong>{{ entry.mapName ?? '未知地图' }}<span v-if="entry.position"> - {{ entry.position }}</span></strong>
-              <span>{{ formatDuration(entry.gameDuration) }} · {{ formatDate(entry.gameCreation) }}</span>
+              <span>
+                <img
+                  :src="careerMetaIcons.time"
+                  alt="时长"
+                  class="career-match-inline-icon"
+                >
+                {{ formatDuration(entry.gameDuration) }} · {{ formatDate(entry.gameCreation) }}
+              </span>
             </div>
           </div>
         </li>
@@ -197,29 +238,75 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 
 import type { RankedQueueStatsDto } from '@league-demacia/shared';
+import goldIcon from '@/assets/icons/gold.svg';
+import mapIcon from '@/assets/icons/map.svg';
+import timeIcon from '@/assets/icons/time.svg';
 import { useLeagueStore } from '@/stores/league';
 
 const leagueStore = useLeagueStore();
+const route = useRoute();
+const router = useRouter();
 const copyButtonText = ref('复制');
+const careerMetaIcons = {
+  gold: goldIcon,
+  map: mapIcon,
+  time: timeIcon,
+} as const;
+
+const viewedPuuid = computed(() => {
+  const value = route.query.puuid;
+  if (typeof value === 'string' && value) {
+    return value;
+  }
+
+  return leagueStore.viewedCareerPuuid ?? '';
+});
+
+const isViewingOtherSummoner = computed(() => Boolean(viewedPuuid.value));
 
 const currentSummoner = computed(() =>
-  leagueStore.currentSummonerResult?.ok ? leagueStore.currentSummonerResult.data : null,
+  isViewingOtherSummoner.value
+    ? (leagueStore.viewedCareerSummonerResult?.ok ? leagueStore.viewedCareerSummonerResult.data : null)
+    : (leagueStore.currentSummonerResult?.ok ? leagueStore.currentSummonerResult.data : null),
 );
 
 const rankedStats = computed(() =>
-  leagueStore.rankedStatsResult?.ok ? leagueStore.rankedStatsResult.data : null,
+  isViewingOtherSummoner.value
+    ? (leagueStore.viewedCareerRankedStatsResult?.ok ? leagueStore.viewedCareerRankedStatsResult.data : null)
+    : (leagueStore.rankedStatsResult?.ok ? leagueStore.rankedStatsResult.data : null),
 );
 
 const entries = computed(() =>
-  leagueStore.matchHistoryResult?.ok ? leagueStore.matchHistoryResult.data.entries : [],
+  isViewingOtherSummoner.value
+    ? (leagueStore.viewedCareerMatchHistoryResult?.ok ? leagueStore.viewedCareerMatchHistoryResult.data.entries : [])
+    : (leagueStore.matchHistoryResult?.ok ? leagueStore.matchHistoryResult.data.entries : []),
 );
+const recentEntries = computed(() => entries.value.slice(0, 10));
 
 const matchHistoryError = computed(() =>
-  leagueStore.matchHistoryResult && !leagueStore.matchHistoryResult.ok
-    ? leagueStore.matchHistoryResult.error.message
+  isViewingOtherSummoner.value
+    ? (
+        leagueStore.viewedCareerMatchHistoryResult &&
+        !leagueStore.viewedCareerMatchHistoryResult.ok
+          ? leagueStore.viewedCareerMatchHistoryResult.error.message
+          : ''
+      )
+    : (
+        leagueStore.matchHistoryResult && !leagueStore.matchHistoryResult.ok
+          ? leagueStore.matchHistoryResult.error.message
+          : ''
+      ),
+);
+
+const careerProfileError = computed(() =>
+  isViewingOtherSummoner.value &&
+  leagueStore.viewedCareerSummonerResult &&
+  !leagueStore.viewedCareerSummonerResult.ok
+    ? leagueStore.viewedCareerSummonerResult.error.message
     : '',
 );
 
@@ -228,24 +315,28 @@ const profileIconUrl = computed(() => currentSummoner.value?.profileIconUrl ?? '
 const summonerLevel = computed(() => String(currentSummoner.value?.summonerLevel ?? '-'));
 const profileInitial = computed(() => summonerDisplayName.value.slice(0, 1).toUpperCase());
 
-const summonerTagText = computed(() => {
-  if (!currentSummoner.value) {
-    return '请先连接 League Client';
-  }
-
-  if (currentSummoner.value.gameName && currentSummoner.value.tagLine) {
-    return `# ${currentSummoner.value.tagLine}`;
-  }
-
-  return '当前登录账号';
-});
-
 const riotIdToCopy = computed(() => {
   if (!currentSummoner.value?.gameName || !currentSummoner.value?.tagLine) {
     return summonerDisplayName.value;
   }
 
   return `${currentSummoner.value.gameName}#${currentSummoner.value.tagLine}`;
+});
+const historyLink = computed(() => {
+  const firstMatchId = recentEntries.value[0]?.matchId;
+  const baseQuery: Record<string, string> = {};
+
+  if (isViewingOtherSummoner.value && viewedPuuid.value) {
+    baseQuery.puuid = viewedPuuid.value;
+  }
+
+  if (isViewingOtherSummoner.value && riotIdToCopy.value) {
+    baseQuery.summoner = riotIdToCopy.value;
+  }
+
+  return firstMatchId
+    ? { path: '/history', query: { ...baseQuery, matchId: firstMatchId } }
+    : { path: '/history', query: baseQuery };
 });
 
 const xpSinceLastLevel = computed(() => currentSummoner.value?.xpSinceLastLevel ?? 0);
@@ -268,24 +359,21 @@ const xpText = computed(() => {
   return `经验 ${xpSinceLastLevel.value} / ${xpSinceLastLevel.value + xpUntilNextLevel.value}`;
 });
 
-const recentWins = computed(() => entries.value.filter((entry) => entry.win).length);
-const recentLosses = computed(() => entries.value.filter((entry) => !entry.win).length);
-const recentKills = computed(() => entries.value.reduce((sum, entry) => sum + entry.kills, 0));
-const recentDeaths = computed(() => entries.value.reduce((sum, entry) => sum + entry.deaths, 0));
-const recentAssists = computed(() => entries.value.reduce((sum, entry) => sum + entry.assists, 0));
+const recentWins = computed(() => recentEntries.value.filter((entry) => entry.win).length);
+const recentLosses = computed(() => recentEntries.value.filter((entry) => !entry.win).length);
+const recentKills = computed(() => recentEntries.value.reduce((sum, entry) => sum + entry.kills, 0));
+const recentDeaths = computed(() => recentEntries.value.reduce((sum, entry) => sum + entry.deaths, 0));
+const recentAssists = computed(() => recentEntries.value.reduce((sum, entry) => sum + entry.assists, 0));
 const recentKdaValue = computed(() =>
   formatKda(recentKills.value, recentDeaths.value, recentAssists.value),
 );
 
 const rankRows = computed(() => {
   const rows: Array<{ label: string; queue: RankedQueueStatsDto | null }> = [
-    { label: '单 / 双排', queue: rankedStats.value?.soloDuo ?? null },
+    { label: '单排 / 双排', queue: rankedStats.value?.soloDuo ?? null },
     { label: '灵活排位', queue: rankedStats.value?.flex ?? null },
+    { label: '云顶之弈', queue: rankedStats.value?.tft ?? null },
   ];
-
-  if (rankedStats.value?.tft) {
-    rows.push({ label: '云顶之弈', queue: rankedStats.value.tft });
-  }
 
   return rows.map(({ label, queue }) => {
     const totalGames = (queue?.wins ?? 0) + (queue?.losses ?? 0);
@@ -303,7 +391,33 @@ const rankRows = computed(() => {
 });
 
 async function refreshCareer() {
+  if (viewedPuuid.value) {
+    leagueStore.setViewedCareerContext(viewedPuuid.value, riotIdToCopy.value);
+    await leagueStore.loadCareerByPuuid(viewedPuuid.value);
+    return;
+  }
+
+  leagueStore.clearViewedCareer();
   await leagueStore.hydrate();
+}
+
+async function openMatchDetail(matchId: string) {
+  const query: Record<string, string> = { matchId };
+
+  if (isViewingOtherSummoner.value && viewedPuuid.value) {
+    query.puuid = viewedPuuid.value;
+  }
+
+  if (isViewingOtherSummoner.value && riotIdToCopy.value) {
+    query.summoner = riotIdToCopy.value;
+  }
+
+  await router.push({ path: '/history', query });
+}
+
+async function backToSelf() {
+  leagueStore.clearViewedCareer();
+  await router.push({ path: '/career' });
 }
 
 async function copyRiotId() {
@@ -322,8 +436,15 @@ async function copyRiotId() {
 }
 
 onMounted(async () => {
-  await leagueStore.hydrate();
+  await refreshCareer();
 });
+
+watch(
+  () => route.query.puuid,
+  async () => {
+    await refreshCareer();
+  },
+);
 
 function formatRankName(queue: RankedQueueStatsDto | null) {
   if (!queue || queue.tier === 'UNRANKED') {
@@ -352,10 +473,14 @@ function translateTier(tier: string) {
 }
 
 function formatQueue(queueType: string, queueId?: number) {
+  if (queueType.includes('HEXTECH') || (queueType.includes('HX') && queueType.includes('ARAM'))) {
+    return '海克斯科技大乱斗';
+  }
+
   const queueMap: Record<string, string> = {
-    RANKED_SOLO_5x5: '排位赛 单双排',
-    RANKED_FLEX_SR: '排位赛 灵活排位',
-    RANKED_TFT: '云顶之弈 排位',
+    RANKED_SOLO_5x5: '排位赛 - 单双排',
+    RANKED_FLEX_SR: '排位赛 - 灵活排位',
+    RANKED_TFT: '云顶之弈 - 排位',
     ARAM_UNRANKED_5x5: '极地大乱斗',
     CHERRY: '斗魂竞技场',
   };
@@ -394,6 +519,7 @@ function onImageError(event: Event) {
     return;
   }
 
-  target.style.visibility = 'hidden';
+  target.style.opacity = '0.35';
+  target.style.filter = 'grayscale(1)';
 }
 </script>

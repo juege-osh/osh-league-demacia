@@ -1,14 +1,27 @@
-import { createAppError, err, type MatchHistoryDto, type Result } from '@league-demacia/shared';
+import {
+  createAppError,
+  err,
+  type MatchHistoryDto,
+  type MatchHistoryPageRequestDto,
+  type Result,
+} from '@league-demacia/shared';
 
 import type { LeagueClientProvider } from '../providers/league-client-provider';
 
 export interface MatchHistoryService {
-  getCurrentSummonerMatchHistory(): Promise<Result<MatchHistoryDto>>;
-  getSummonerMatchHistoryByPuuid(puuid: string): Promise<Result<MatchHistoryDto>>;
-  getSummonerMatchHistoryByName(name: string): Promise<Result<MatchHistoryDto>>;
+  getCurrentSummonerMatchHistory(page?: MatchHistoryPageRequestDto): Promise<Result<MatchHistoryDto>>;
+  getSummonerMatchHistoryByPuuid(
+    puuid: string,
+    page?: MatchHistoryPageRequestDto,
+  ): Promise<Result<MatchHistoryDto>>;
+  getSummonerMatchHistoryByName(
+    name: string,
+    page?: MatchHistoryPageRequestDto,
+  ): Promise<Result<MatchHistoryDto>>;
   getSummonerMatchHistoryByRiotId(
     gameName: string,
     tagLine: string,
+    page?: MatchHistoryPageRequestDto,
   ): Promise<Result<MatchHistoryDto>>;
 }
 
@@ -16,7 +29,7 @@ export function createMatchHistoryService(
   provider: LeagueClientProvider,
 ): MatchHistoryService {
   return {
-    async getCurrentSummonerMatchHistory() {
+    async getCurrentSummonerMatchHistory(page?: MatchHistoryPageRequestDto) {
       const summonerResult = await provider.getCurrentSummoner();
       if (!summonerResult.ok) {
         return err(summonerResult.error);
@@ -31,24 +44,28 @@ export function createMatchHistoryService(
         );
       }
 
-      return provider.getMatchHistoryByPuuid(summonerResult.data.puuid);
+      return provider.getMatchHistoryByPuuid(summonerResult.data.puuid, page);
     },
 
-    async getSummonerMatchHistoryByPuuid(puuid: string) {
-      return provider.getMatchHistoryByPuuid(puuid);
+    async getSummonerMatchHistoryByPuuid(puuid: string, page?: MatchHistoryPageRequestDto) {
+      return provider.getMatchHistoryByPuuid(puuid, page);
     },
 
-    async getSummonerMatchHistoryByName(name: string) {
+    async getSummonerMatchHistoryByName(name: string, page?: MatchHistoryPageRequestDto) {
       const summonerResult = await provider.resolveSummonerByName(name);
 
       if (!summonerResult.ok) {
         return err(summonerResult.error);
       }
 
-      return provider.getMatchHistoryByPuuid(summonerResult.data.puuid);
+      return provider.getMatchHistoryByPuuid(summonerResult.data.puuid, page);
     },
 
-    async getSummonerMatchHistoryByRiotId(gameName: string, tagLine: string) {
+    async getSummonerMatchHistoryByRiotId(
+      gameName: string,
+      tagLine: string,
+      page?: MatchHistoryPageRequestDto,
+    ) {
       const summonerResult = await provider.resolveSummonerByRiotId(
         gameName,
         tagLine,
@@ -58,7 +75,7 @@ export function createMatchHistoryService(
         return err(summonerResult.error);
       }
 
-      return provider.getMatchHistoryByPuuid(summonerResult.data.puuid);
+      return provider.getMatchHistoryByPuuid(summonerResult.data.puuid, page);
     },
   };
 }

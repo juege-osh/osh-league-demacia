@@ -6,6 +6,7 @@ import {
   ok,
   type Result,
 } from '@league-demacia/shared';
+import type { LeagueClientEventSubscription } from '@league-demacia/lol-core';
 
 import type { createServiceContainer } from './service-container';
 
@@ -40,6 +41,9 @@ async function handleIpcResult<T>(
 export function registerIpcHandlers(
   container: ReturnType<typeof createServiceContainer>,
 ) {
+  const eventSubscriptions = new Map<number, LeagueClientEventSubscription>();
+  let nextEventSubscriptionId = 1;
+
   ipcMain.handle(ipcChannels.appGetInfo, () =>
     handleIpc(() => container.appInfo),
   );
@@ -62,6 +66,11 @@ export function registerIpcHandlers(
   ipcMain.handle(
     ipcChannels.leagueGetCurrentSummoner,
     () => handleIpcResult(() => container.leagueClientProvider.getCurrentSummoner()),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueGetSummonerByPuuid,
+    (_event, payload: { puuid: string }) =>
+      handleIpcResult(() => container.leagueClientProvider.getSummonerByPuuid(payload.puuid)),
   );
   ipcMain.handle(
     ipcChannels.leagueGetCurrentSummonerRankedStats,
@@ -87,8 +96,17 @@ export function registerIpcHandlers(
       }),
   );
   ipcMain.handle(
+    ipcChannels.leagueGetRankedStatsByPuuid,
+    (_event, payload: { puuid: string }) =>
+      handleIpcResult(() => container.leagueClientProvider.getRankedStatsByPuuid(payload.puuid)),
+  );
+  ipcMain.handle(
     ipcChannels.leagueGetGameflowPhase,
     () => handleIpcResult(() => container.leagueClientProvider.getGameflowPhase()),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueGetLiveGameInfo,
+    () => handleIpcResult(() => container.leagueClientProvider.getLiveGameInfo()),
   );
   ipcMain.handle(
     ipcChannels.leagueGetReadyCheckState,
@@ -108,21 +126,140 @@ export function registerIpcHandlers(
       handleIpc(() => container.automationState.setAutoAcceptEnabled(enabled)),
   );
   ipcMain.handle(
+    ipcChannels.leagueUpdateChampionSelectAutomation,
+    (_event, payload) =>
+      handleIpc(() =>
+        container.automationState.updateChampionSelectAutomation(payload),
+      ),
+  );
+  ipcMain.handle(
     ipcChannels.leagueGetCurrentSummonerMatchHistory,
-    () => handleIpcResult(() => container.matchHistoryService.getCurrentSummonerMatchHistory()),
+    (_event, payload?: { count?: number; startIndex?: number }) =>
+      handleIpcResult(() =>
+        container.matchHistoryService.getCurrentSummonerMatchHistory(payload),
+      ),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueGetSummonerMatchHistoryByPuuid,
+    (_event, payload: { count?: number; puuid: string; startIndex?: number }) =>
+      handleIpcResult(() =>
+        container.matchHistoryService.getSummonerMatchHistoryByPuuid(payload.puuid, payload),
+      ),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueGetMatchHistoryDetailById,
+    async (_event, payload: { matchId: string }) =>
+      handleIpcResult(async () => {
+        const summonerResult = await container.leagueClientProvider.getCurrentSummoner();
+        if (!summonerResult.ok) {
+          return err(summonerResult.error);
+        }
+
+        return container.leagueClientProvider.getMatchHistoryDetailById(
+          payload.matchId,
+          summonerResult.ok && summonerResult.data ? summonerResult.data.puuid : undefined,
+        );
+      }),
   );
   ipcMain.handle(
     ipcChannels.leagueGetSummonerMatchHistoryByRiotId,
-    (_event, payload: { gameName: string; tagLine: string }) =>
+    (_event, payload: { count?: number; gameName: string; startIndex?: number; tagLine: string }) =>
       handleIpcResult(() =>
         container.matchHistoryService.getSummonerMatchHistoryByRiotId(
           payload.gameName,
           payload.tagLine,
+          payload,
         ),
       ),
   );
   ipcMain.handle(
+    ipcChannels.leagueGetOpggChampionTierList,
+    (
+      _event,
+      payload: { region: string; mode: string; tier: string; position: string },
+    ) =>
+      handleIpcResult(() =>
+        container.leagueClientProvider.getOpggChampionTierList(
+          payload.region,
+          payload.mode,
+          payload.tier,
+          payload.position,
+        ),
+      ),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueGetOpggChampionBuild,
+    (
+      _event,
+      payload: {
+        region: string;
+        mode: string;
+        tier: string;
+        position: string;
+        championId: number;
+      },
+    ) =>
+      handleIpcResult(() =>
+        container.leagueClientProvider.getOpggChampionBuild(
+          payload.region,
+          payload.mode,
+          payload.tier,
+          payload.position,
+          payload.championId,
+        ),
+      ),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueApplyRunePage,
+    (_event, payload) =>
+      handleIpcResult(() => container.leagueClientProvider.applyRunePage(payload)),
+  );
+  ipcMain.handle(
     ipcChannels.leagueGetConnectionDiagnostics,
     () => handleIpc(() => container.leagueConnectionDiagnosticsService.getDiagnostics()),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueSubscribeEvents,
+    async (event) =>
+      handleIpcResult(async () => {
+        if (!container.leagueClientProvider.subscribeToEvents) {
+          return err(
+            createAppError(
+              'LEAGUE_EVENT_SUBSCRIPTION_UNAVAILABLE',
+              'League Client event subscription is not available.',
+            ),
+          );
+        }
+
+        const subscriptionResult =
+          await container.leagueClientProvider.subscribeToEvents((leagueEvent) => {
+            if (!event.sender.isDestroyed()) {
+              event.sender.send(ipcChannels.leagueEvent, leagueEvent);
+            }
+          });
+
+        if (!subscriptionResult.ok) {
+          return subscriptionResult;
+        }
+
+        const subscriptionId = nextEventSubscriptionId;
+        nextEventSubscriptionId += 1;
+        eventSubscriptions.set(subscriptionId, subscriptionResult.data);
+        event.sender.once('destroyed', () => {
+          eventSubscriptions.get(subscriptionId)?.unsubscribe();
+          eventSubscriptions.delete(subscriptionId);
+        });
+
+        return ok({ subscriptionId });
+      }),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueUnsubscribeEvents,
+    (_event, payload: { subscriptionId: number }) =>
+      handleIpc(() => {
+        eventSubscriptions.get(payload.subscriptionId)?.unsubscribe();
+        eventSubscriptions.delete(payload.subscriptionId);
+        return { unsubscribed: true };
+      }),
   );
 }

@@ -1,7 +1,11 @@
 import type { AppSettings } from '@league-demacia/shared';
 import { defineStore } from 'pinia';
 
-import { getBridge } from '@/lib/bridge';
+import {
+  getBridge,
+  type AutomationStatus,
+  type ChampionSelectAutomationPatch,
+} from '@/lib/bridge';
 
 const fallbackSettings: AppSettings = {
   autoLaunchEnabled: false,
@@ -9,9 +13,22 @@ const fallbackSettings: AppSettings = {
   compactMode: false,
 };
 
+const fallbackAutomationStatus: AutomationStatus = {
+  autoAcceptEnabled: false,
+  autoAcceptReadyCheckDelaySeconds: 0,
+  autoAcceptTradeRequestsEnabled: false,
+  autoBanChampionEnabled: false,
+  autoHoverChampionEnabled: false,
+  banChampionId: null,
+  hoverChampionId: null,
+  lastAction: null,
+  lastError: null,
+};
+
 export const useSettingsStore = defineStore('settings', {
   state: () => ({
     settings: fallbackSettings as AppSettings,
+    automationStatus: fallbackAutomationStatus as AutomationStatus,
     autoAcceptEnabled: false,
   }),
   actions: {
@@ -26,6 +43,7 @@ export const useSettingsStore = defineStore('settings', {
       }
 
       if (automationResult.ok) {
+        this.automationStatus = automationResult.data;
         this.autoAcceptEnabled = automationResult.data.autoAcceptEnabled;
       }
     },
@@ -42,8 +60,21 @@ export const useSettingsStore = defineStore('settings', {
       );
 
       if (result.ok) {
+        this.automationStatus = result.data;
         this.autoAcceptEnabled = result.data.autoAcceptEnabled;
       }
+    },
+    async updateChampionSelectAutomation(patch: ChampionSelectAutomationPatch) {
+      const result = await safeBridgeCall(() =>
+        getBridge().updateChampionSelectAutomation(patch),
+      );
+
+      if (result.ok) {
+        this.automationStatus = result.data;
+        this.autoAcceptEnabled = result.data.autoAcceptEnabled;
+      }
+
+      return result;
     },
   },
 });

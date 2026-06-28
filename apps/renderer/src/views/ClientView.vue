@@ -1,12 +1,141 @@
+<script setup lang="ts">
+import { computed, onMounted, shallowRef } from 'vue';
+
+import { useLeagueStore } from '@/stores/league';
+
+const leagueStore = useLeagueStore();
+const isRefreshing = shallowRef(false);
+const refreshError = shallowRef('');
+const lastRefreshedAt = shallowRef('');
+
+const diagnostics = computed(() =>
+  leagueStore.connectionDiagnosticsResult?.ok
+    ? leagueStore.connectionDiagnosticsResult.data
+    : null,
+);
+
+const lockfileInfo = computed(() =>
+  diagnostics.value?.lockfileResult.ok ? diagnostics.value.lockfileResult.data : null,
+);
+
+const connectedProbe = computed(() => diagnostics.value?.authenticatedProbe ?? null);
+
+const isConnected = computed(() => leagueStore.clientStatus.state === 'auth-ready');
+
+const connectionLabel = computed(() => {
+  switch (leagueStore.clientStatus.state) {
+    case 'auth-ready':
+      return '客户端已连接';
+    case 'mock':
+      return '模拟模式';
+    case 'offline':
+      return '客户端未启动';
+    case 'error':
+      return '连接异常';
+    case 'unavailable':
+    default:
+      return '等待客户端连接';
+  }
+});
+
+const connectionDescription = computed(() =>
+  isConnected.value
+    ? '已连接英雄联盟客户端，可以正常读取账号、战绩和对局数据。'
+    : '请先启动并登录英雄联盟客户端，应用会在刷新后重新检测连接状态。',
+);
+
+const connectionStateClass = computed(() => ({
+  'is-online': isConnected.value,
+  'is-warning': leagueStore.clientStatus.state === 'mock',
+  'is-offline': !isConnected.value && leagueStore.clientStatus.state !== 'mock',
+}));
+
+const currentSummoner = computed(() =>
+  leagueStore.currentSummonerResult?.ok ? leagueStore.currentSummonerResult.data : null,
+);
+
+const summonerName = computed(() => {
+  if (!currentSummoner.value) {
+    return '未读取到账号';
+  }
+
+  if (currentSummoner.value.gameName && currentSummoner.value.tagLine) {
+    return `${currentSummoner.value.gameName}#${currentSummoner.value.tagLine}`;
+  }
+
+  return currentSummoner.value.displayName;
+});
+
+const summonerLevel = computed(() =>
+  currentSummoner.value ? String(currentSummoner.value.summonerLevel) : '-',
+);
+
+const gameflowPhase = computed(() =>
+  leagueStore.gameflowResult?.ok ? leagueStore.gameflowResult.data.phase : '',
+);
+
+const gameflowLabel = computed(() => {
+  const labels: Record<string, string> = {
+    None: '空闲',
+    Lobby: '房间中',
+    Matchmaking: '匹配中',
+    ReadyCheck: '等待接受对局',
+    ChampSelect: '选人阶段',
+    GameStart: '游戏启动中',
+    InProgress: '游戏中',
+    WaitingForStats: '等待结算',
+    PreEndOfGame: '结算前',
+    EndOfGame: '结算页',
+  };
+
+  return labels[gameflowPhase.value] ?? gameflowPhase.value ?? '未知';
+});
+
+const clientDetails = computed(() => [
+  {
+    label: '连接端口',
+    value: String(lockfileInfo.value?.port ?? connectedProbe.value?.port ?? '-'),
+  },
+  {
+    label: '进程 PID',
+    value: String(lockfileInfo.value?.processId ?? connectedProbe.value?.owningProcess ?? '-'),
+  },
+]);
+
+const lastRefreshText = computed(() =>
+  lastRefreshedAt.value ? `上次刷新：${lastRefreshedAt.value}` : '',
+);
+
+async function refresh() {
+  isRefreshing.value = true;
+  refreshError.value = '';
+
+  try {
+    await leagueStore.refreshConnection();
+    lastRefreshedAt.value = new Date().toLocaleTimeString('zh-CN', {
+      hour12: false,
+    });
+  } catch (error) {
+    refreshError.value = error instanceof Error ? error.message : String(error);
+  } finally {
+    isRefreshing.value = false;
+  }
+}
+
+onMounted(() => {
+  void refresh();
+});
+</script>
+
 <template>
   <section class="page-panel client-view">
     <header class="client-hero">
       <div>
         <p class="eyebrow">
-          League Client
+          客户端
         </p>
-        <h1>{{ connectionTitle }}</h1>
-        <p>{{ connectionSubtitle }}</p>
+        <h1>{{ connectionLabel }}</h1>
+        <p>{{ connectionDescription }}</p>
         <p
           v-if="lastRefreshText"
           class="client-refresh-note"
@@ -21,7 +150,7 @@
         :disabled="isRefreshing"
         @click="refresh"
       >
-        {{ isRefreshing ? 'Refreshing...' : 'Refresh connection' }}
+        {{ isRefreshing ? '刷新中...' : '刷新状态' }}
       </button>
     </header>
 
@@ -29,233 +158,48 @@
       v-if="refreshError"
       class="client-error"
     >
-      {{ refreshError }}
+      刷新失败：{{ refreshError }}
     </p>
 
-    <section class="client-summary">
-      <article class="debug-card client-success-card">
-        <h2>Client connection</h2>
-        <div class="client-status-line">
-          <span :class="['client-status-dot', isConnected ? 'is-online' : 'is-offline']" />
-          <strong>{{ isConnected ? 'Client connected' : 'Client disconnected' }}</strong>
+    <section
+      class="client-status-panel"
+      :class="connectionStateClass"
+    >
+      <div class="client-status-line">
+        <span
+          class="client-status-dot"
+          aria-hidden="true"
+        />
+        <div>
+          <strong>{{ connectionLabel }}</strong>
+          <p>{{ isConnected ? '连接正常，可以继续使用其他功能。' : '未连接时部分功能无法读取真实数据。' }}</p>
         </div>
-        <dl class="client-facts">
-          <div>
-            <dt>PID</dt>
-            <dd>{{ lockfileInfo?.processId ?? connectedProbe?.owningProcess ?? '-' }}</dd>
-          </div>
-          <div>
-            <dt>app-port</dt>
-            <dd>{{ lockfileInfo?.port ?? connectedProbe?.port ?? '-' }}</dd>
-          </div>
-          <div>
-            <dt>token source</dt>
-            <dd>{{ tokenSource }}</dd>
-          </div>
-          <div>
-            <dt>source path</dt>
-            <dd>{{ lockfileInfo?.path ?? lockfileError }}</dd>
-          </div>
-        </dl>
-      </article>
+      </div>
 
-      <article class="debug-card">
-        <h2>Current summoner</h2>
-        <dl class="client-facts">
-          <div>
-            <dt>Name</dt>
-            <dd>{{ summonerName }}</dd>
-          </div>
-          <div>
-            <dt>Level</dt>
-            <dd>{{ summonerLevel }}</dd>
-          </div>
-          <div>
-            <dt>Gameflow</dt>
-            <dd>{{ gameflowPhase }}</dd>
-          </div>
-        </dl>
-      </article>
+      <dl class="client-facts">
+        <div>
+          <dt>当前账号</dt>
+          <dd>{{ summonerName }}</dd>
+        </div>
+        <div>
+          <dt>召唤师等级</dt>
+          <dd>{{ summonerLevel }}</dd>
+        </div>
+        <div>
+          <dt>游戏阶段</dt>
+          <dd>{{ gameflowLabel }}</dd>
+        </div>
+      </dl>
     </section>
 
-    <section class="debug-card">
-      <h2>Authenticated probe</h2>
-      <pre>{{ authenticatedProbeJson }}</pre>
-    </section>
-
-    <section class="debug-card">
-      <h2>LCU port probes</h2>
-      <ul
-        v-if="probedPorts.length > 0"
-        class="client-probe-list"
+    <section class="client-detail-strip">
+      <div
+        v-for="detail in clientDetails"
+        :key="detail.label"
       >
-        <li
-          v-for="probe in probedPorts"
-          :key="`${probe.owningProcess ?? 'unknown'}-${probe.port}`"
-          class="client-probe-item"
-        >
-          <span>{{ probe.port }}</span>
-          <strong>{{ probe.status }}</strong>
-          <small>PID {{ probe.owningProcess ?? '-' }}</small>
-          <p>{{ probe.message }}</p>
-        </li>
-      </ul>
-      <p v-else>
-        No local LeagueClient listening port was found.
-      </p>
-    </section>
-
-    <section class="debug-card">
-      <h2>Raw diagnostics</h2>
-      <pre>{{ diagnosticsJson }}</pre>
-    </section>
-
-    <section class="debug-card">
-      <h2>Bridge results</h2>
-      <pre>{{ bridgeResultsJson }}</pre>
+        <span>{{ detail.label }}</span>
+        <strong>{{ detail.value }}</strong>
+      </div>
     </section>
   </section>
 </template>
-
-<script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-
-import { getOptionalBridge } from '@/lib/bridge';
-import { useLeagueStore } from '@/stores/league';
-
-const leagueStore = useLeagueStore();
-const isRefreshing = ref(false);
-const refreshError = ref('');
-const lastRefreshedAt = ref('');
-
-const diagnostics = computed(() =>
-  leagueStore.connectionDiagnosticsResult?.ok
-    ? leagueStore.connectionDiagnosticsResult.data
-    : null,
-);
-
-const lockfileInfo = computed(() =>
-  diagnostics.value?.lockfileResult.ok ? diagnostics.value.lockfileResult.data : null,
-);
-
-const lockfileError = computed(() => {
-  if (!leagueStore.connectionDiagnosticsResult) {
-    return '-';
-  }
-
-  if (!leagueStore.connectionDiagnosticsResult.ok) {
-    return leagueStore.connectionDiagnosticsResult.error.message;
-  }
-
-  const lockfileResult = leagueStore.connectionDiagnosticsResult.data.lockfileResult;
-  return lockfileResult.ok ? '-' : lockfileResult.error.message;
-});
-
-const probedPorts = computed(() => diagnostics.value?.probedPorts ?? []);
-
-const connectedProbe = computed(() =>
-  probedPorts.value.find((probe) => probe.port === lockfileInfo.value?.port) ??
-  probedPorts.value.find((probe) => probe.status === 'unauthorized' || probe.status === 'reachable'),
-);
-
-const isConnected = computed(() => leagueStore.clientStatus.state === 'auth-ready');
-
-const connectionTitle = computed(() =>
-  isConnected.value ? 'Client connected' : 'Waiting for client',
-);
-
-const connectionSubtitle = computed(() =>
-  isConnected.value
-    ? 'League Client LCU is available. Summoner, gameflow, and match data can be requested.'
-    : leagueStore.clientStatus.message,
-);
-
-const tokenSource = computed(() => {
-  if (lockfileInfo.value?.source === 'league-client-ux-log') {
-    return 'LeagueClientUx.log';
-  }
-
-  if (lockfileInfo.value?.source === 'process-command-line') {
-    return 'LeagueClientUx process';
-  }
-
-  if (lockfileInfo.value?.source === 'lockfile') {
-    return 'lockfile';
-  }
-
-  return '-';
-});
-
-const summonerName = computed(() => {
-  if (leagueStore.currentSummonerResult?.ok && leagueStore.currentSummonerResult.data) {
-    return leagueStore.currentSummonerResult.data.displayName;
-  }
-
-  return 'Unavailable';
-});
-
-const summonerLevel = computed(() => {
-  if (leagueStore.currentSummonerResult?.ok && leagueStore.currentSummonerResult.data) {
-    return String(leagueStore.currentSummonerResult.data.summonerLevel);
-  }
-
-  return '-';
-});
-
-const gameflowPhase = computed(() =>
-  leagueStore.gameflowResult?.ok ? leagueStore.gameflowResult.data.phase : 'Unknown',
-);
-
-const authenticatedProbeJson = computed(() =>
-  JSON.stringify(diagnostics.value?.authenticatedProbe ?? null, null, 2),
-);
-
-const diagnosticsJson = computed(() =>
-  JSON.stringify(leagueStore.connectionDiagnosticsResult, null, 2),
-);
-
-const bridgeInfo = computed(() => {
-  const bridge = getOptionalBridge();
-
-  return {
-    bridgeAvailable: Boolean(bridge),
-    bridgeVersion: bridge?.bridgeVersion ?? null,
-    availableBridgeMethods: bridge ? Object.keys(bridge) : [],
-  };
-});
-
-const bridgeResultsJson = computed(() =>
-  JSON.stringify(
-    {
-      clientStatus: leagueStore.clientStatus,
-      currentSummonerResult: leagueStore.currentSummonerResult,
-      gameflowResult: leagueStore.gameflowResult,
-      ...bridgeInfo.value,
-    },
-    null,
-    2,
-  ),
-);
-
-const lastRefreshText = computed(() =>
-  lastRefreshedAt.value ? `Last refresh: ${lastRefreshedAt.value}` : '',
-);
-
-async function refresh() {
-  isRefreshing.value = true;
-  refreshError.value = '';
-
-  try {
-    await leagueStore.refreshConnection();
-    lastRefreshedAt.value = new Date().toLocaleTimeString();
-  } catch (error) {
-    refreshError.value = error instanceof Error ? error.message : String(error);
-  } finally {
-    isRefreshing.value = false;
-  }
-}
-
-onMounted(() => {
-  void refresh();
-});
-</script>

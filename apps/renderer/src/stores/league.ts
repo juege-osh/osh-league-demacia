@@ -1,10 +1,17 @@
 import type {
   CurrentSummonerDto,
+  ApplyRunePageRequestDto,
+  ApplyRunePageResultDto,
   GameflowPhaseDto,
   LeagueClientStatusDto,
   LeagueConnectionDiagnosticsDto,
   LeagueDashboardSnapshotDto,
+  LiveGameInfoDto,
+  MatchHistoryDetailDto,
   MatchHistoryDto,
+  MatchHistoryPageRequestDto,
+  OpggChampionBuildDto,
+  OpggChampionTierEntryDto,
   RankedStatsDto,
   ReadyCheckStateDto,
   Result,
@@ -25,6 +32,12 @@ const fallbackSnapshot: LeagueDashboardSnapshotDto = {
 
 const fallbackAutomationStatus: AutomationStatus = {
   autoAcceptEnabled: false,
+  autoAcceptReadyCheckDelaySeconds: 0,
+  autoAcceptTradeRequestsEnabled: false,
+  autoBanChampionEnabled: false,
+  autoHoverChampionEnabled: false,
+  banChampionId: null,
+  hoverChampionId: null,
   lastAction: null,
   lastError: null,
 };
@@ -34,12 +47,24 @@ export const useLeagueStore = defineStore('league', {
     clientStatus: fallbackStatus as LeagueClientStatusDto,
     snapshot: fallbackSnapshot as LeagueDashboardSnapshotDto,
     currentSummonerResult: null as Result<CurrentSummonerDto | null> | null,
+    viewedCareerSummonerResult: null as Result<CurrentSummonerDto> | null,
+    viewedCareerPuuid: null as string | null,
+    viewedCareerSummonerRiotId: null as string | null,
     rankedStatsResult: null as Result<RankedStatsDto> | null,
+    viewedCareerRankedStatsResult: null as Result<RankedStatsDto> | null,
     gameflowResult: null as Result<GameflowPhaseDto> | null,
     readyCheckResult: null as Result<ReadyCheckStateDto> | null,
+    liveGameInfoResult: null as Result<LiveGameInfoDto> | null,
     matchHistoryResult: null as Result<MatchHistoryDto> | null,
+    viewedCareerMatchHistoryResult: null as Result<MatchHistoryDto> | null,
+    matchHistoryDetailResult: null as Result<MatchHistoryDetailDto> | null,
     searchedMatchHistoryResult: null as Result<MatchHistoryDto> | null,
     searchedSummoner: null as string | null,
+    opggTierListResult: null as Result<{
+      version: string;
+      entries: OpggChampionTierEntryDto[];
+    }> | null,
+    opggChampionBuildResult: null as Result<OpggChampionBuildDto> | null,
     connectionDiagnosticsResult: null as Result<LeagueConnectionDiagnosticsDto> | null,
     automationStatus: fallbackAutomationStatus as AutomationStatus,
   }),
@@ -199,7 +224,11 @@ export const useLeagueStore = defineStore('league', {
         this.automationStatus = automationResult.data;
       }
     },
-    async searchMatchHistoryByRiotId(riotId: string) {
+    async searchMatchHistoryByRiotId(
+      riotId: string,
+      page?: MatchHistoryPageRequestDto,
+      options: { append?: boolean } = {},
+    ) {
       const [gameName, tagLine] = riotId.split('#');
 
       if (!gameName || !tagLine) {
@@ -215,11 +244,177 @@ export const useLeagueStore = defineStore('league', {
       }
 
       this.searchedSummoner = riotId;
-      this.searchedMatchHistoryResult =
-        await getBridge().getSummonerMatchHistoryByRiotId(
-          gameName.trim(),
-          tagLine.trim(),
-        );
+      const result = await getBridge().getSummonerMatchHistoryByRiotId(
+        gameName.trim(),
+        tagLine.trim(),
+        page,
+      );
+      this.searchedMatchHistoryResult = mergeMatchHistoryResult(
+        this.searchedMatchHistoryResult,
+        result,
+        options.append,
+      );
+    },
+    async searchMatchHistoryByPuuid(
+      puuid: string,
+      displayName?: string,
+      page?: MatchHistoryPageRequestDto,
+      options: { append?: boolean } = {},
+    ) {
+      this.searchedSummoner = displayName ?? puuid;
+      const result = await getBridge().getSummonerMatchHistoryByPuuid(puuid, page);
+      this.searchedMatchHistoryResult = mergeMatchHistoryResult(
+        this.searchedMatchHistoryResult,
+        result,
+        options.append,
+      );
+    },
+    async loadCurrentSummonerMatchHistory(
+      page?: MatchHistoryPageRequestDto,
+      options: { append?: boolean } = {},
+    ) {
+      const result = await getBridge().getCurrentSummonerMatchHistory(page);
+      this.matchHistoryResult = mergeMatchHistoryResult(
+        this.matchHistoryResult,
+        result,
+        options.append,
+      );
+    },
+    async loadCareerByPuuid(puuid: string) {
+      const [summonerResult, rankedStatsResult, matchHistoryResult] = await Promise.all([
+        safeBridgeCall(
+          () => getBridge().getSummonerByPuuid(puuid),
+          'LEAGUE_SUMMONER_BY_PUUID_FAILED',
+          'Failed to load summoner profile by puuid.',
+        ),
+        safeBridgeCall(
+          () => getBridge().getRankedStatsByPuuid(puuid),
+          'LEAGUE_RANKED_STATS_BY_PUUID_FAILED',
+          'Failed to load ranked stats by puuid.',
+        ),
+        safeBridgeCall(
+          () => getBridge().getSummonerMatchHistoryByPuuid(puuid),
+          'LEAGUE_MATCH_HISTORY_BY_PUUID_FAILED',
+          'Failed to load summoner match history by puuid.',
+        ),
+      ]);
+
+      this.viewedCareerSummonerResult = summonerResult;
+      this.viewedCareerRankedStatsResult = rankedStatsResult;
+      this.viewedCareerMatchHistoryResult = matchHistoryResult;
+
+      if (summonerResult.ok) {
+        this.viewedCareerPuuid = puuid;
+        this.viewedCareerSummonerRiotId =
+          summonerResult.data.gameName && summonerResult.data.tagLine
+            ? `${summonerResult.data.gameName}#${summonerResult.data.tagLine}`
+            : summonerResult.data.displayName;
+      }
+    },
+    setViewedCareerContext(puuid: string, riotId?: string) {
+      this.viewedCareerPuuid = puuid;
+      this.viewedCareerSummonerRiotId = riotId ?? null;
+    },
+    clearViewedCareer() {
+      this.viewedCareerSummonerResult = null;
+      this.viewedCareerRankedStatsResult = null;
+      this.viewedCareerMatchHistoryResult = null;
+      this.viewedCareerPuuid = null;
+      this.viewedCareerSummonerRiotId = null;
+    },
+    async loadMatchHistoryDetail(matchId: string) {
+      this.matchHistoryDetailResult = await safeBridgeCall(
+        () =>
+          callOptionalBridgeMethod<MatchHistoryDetailDto>(
+            'getMatchHistoryDetailById',
+            'LEAGUE_MATCH_HISTORY_DETAIL_UNAVAILABLE',
+            'Match history detail bridge method is not available.',
+            [matchId],
+          ),
+        'LEAGUE_MATCH_HISTORY_DETAIL_FAILED',
+        'Failed to load match history detail.',
+      );
+    },
+    async loadLiveGameInfo() {
+      this.liveGameInfoResult = await safeBridgeCall(
+        () =>
+          callOptionalBridgeMethod<LiveGameInfoDto>(
+            'getLiveGameInfo',
+            'LEAGUE_LIVE_GAME_INFO_UNAVAILABLE',
+            'Live game info bridge method is not available.',
+          ),
+        'LEAGUE_LIVE_GAME_INFO_FAILED',
+        'Failed to load live game info.',
+      );
+    },
+    async loadOpggTierList(
+      region: string,
+      mode: string,
+      tier: string,
+      position: string,
+    ) {
+      const previousResult = this.opggTierListResult;
+      const nextResult = await safeBridgeCall(
+        () =>
+          callOptionalBridgeMethod<{
+            version: string;
+            entries: OpggChampionTierEntryDto[];
+          }>(
+            'getOpggChampionTierList',
+            'OPGG_TIER_LIST_UNAVAILABLE',
+            'OP.GG tier list bridge method is not available.',
+            [region, mode, tier, position],
+          ),
+        'OPGG_TIER_LIST_FAILED',
+        'Failed to load OP.GG tier list.',
+      );
+
+      if (!nextResult.ok && previousResult?.ok) {
+        return;
+      }
+
+      if (
+        nextResult.ok &&
+        nextResult.data.version === '基础英雄数据' &&
+        previousResult?.ok &&
+        previousResult.data.version !== '基础英雄数据'
+      ) {
+        return;
+      }
+
+      this.opggTierListResult = nextResult;
+    },
+    async loadOpggChampionBuild(
+      region: string,
+      mode: string,
+      tier: string,
+      position: string,
+      championId: number,
+    ) {
+      this.opggChampionBuildResult = await safeBridgeCall(
+        () =>
+          callOptionalBridgeMethod<OpggChampionBuildDto>(
+            'getOpggChampionBuild',
+            'OPGG_CHAMPION_BUILD_UNAVAILABLE',
+            'OP.GG champion build bridge method is not available.',
+            [region, mode, tier, position, championId],
+          ),
+        'OPGG_CHAMPION_BUILD_FAILED',
+        'Failed to load OP.GG champion build.',
+      );
+    },
+    async applyRunePage(request: ApplyRunePageRequestDto): Promise<Result<ApplyRunePageResultDto>> {
+      return await safeBridgeCall(
+        () =>
+          callOptionalBridgeMethod<ApplyRunePageResultDto>(
+            'applyRunePage',
+            'LEAGUE_RUNE_PAGE_APPLY_UNAVAILABLE',
+            'Rune page apply bridge method is not available.',
+            [request],
+          ),
+        'LEAGUE_RUNE_PAGE_APPLY_FAILED',
+        'Failed to apply rune page.',
+      );
     },
   },
 });
@@ -247,6 +442,7 @@ async function callOptionalBridgeMethod<T>(
   methodName: keyof ReturnType<typeof getBridge>,
   code: string,
   message: string,
+  args: unknown[] = [],
 ): Promise<Result<T>> {
   const bridge = getBridge();
   const method = bridge[methodName];
@@ -264,5 +460,31 @@ async function callOptionalBridgeMethod<T>(
     };
   }
 
-  return await (method as () => Promise<Result<T>>)();
+  return await (method as (...runtimeArgs: unknown[]) => Promise<Result<T>>)(...args);
+}
+
+function mergeMatchHistoryResult(
+  previousResult: Result<MatchHistoryDto> | null,
+  nextResult: Result<MatchHistoryDto>,
+  append = false,
+): Result<MatchHistoryDto> {
+  if (!append || !previousResult?.ok || !nextResult.ok) {
+    return nextResult;
+  }
+
+  const entriesByMatchId = new Map(
+    previousResult.data.entries.map((entry) => [entry.matchId, entry]),
+  );
+
+  for (const entry of nextResult.data.entries) {
+    entriesByMatchId.set(entry.matchId, entry);
+  }
+
+  return {
+    ok: true,
+    data: {
+      ...nextResult.data,
+      entries: [...entriesByMatchId.values()],
+    },
+  };
 }
