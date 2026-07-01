@@ -337,3 +337,14 @@ npm run test
 ## License
 
 本仓库包含 `LICENSE` 文件，请以仓库内许可证内容为准。
+
+
+## 支持作者
+
+如果这个项目对你有帮助，欢迎请我喝杯咖啡。
+
+### 微信
+![微信收款码](./docs/donate/wechat.png)
+
+### 支付宝
+![支付宝收款码](./docs/donate/alipay.jpg)
