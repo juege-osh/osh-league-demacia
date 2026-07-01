@@ -12,6 +12,7 @@
     "pack": "npm run build && electron-builder --projectDir apps/desktop --dir",
     "dist": "npm run pack && powershell -NoProfile -ExecutionPolicy Bypass -Command \"if (Test-Path 'apps/desktop/release/League-Demacia-0.1.0-win-x64.zip') { Remove-Item 'apps/desktop/release/League-Demacia-0.1.0-win-x64.zip' -Force }; Compress-Archive -Path 'apps/desktop/release/win-unpacked/*' -DestinationPath 'apps/desktop/release/League-Demacia-0.1.0-win-x64.zip' -Force\"",
     "dist:installer": "npm run build && electron-builder --projectDir apps/desktop --win nsis --x64",
+    "release": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/release.ps1",
     "lint": "eslint .",
     "typecheck": "tsc -b --noEmit apps/desktop apps/renderer",
     "test": "vitest run"
