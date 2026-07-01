@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, onMounted } from 'vue';
 import type {
   CurrentSummonerDto,
   LeagueClientEventDto,
+  LeagueClientProcessEventDto,
   LiveGameInfoDto,
   Result,
 } from '@league-demacia/shared';
@@ -15,7 +16,10 @@ import { getBridge, type LeagueDemaciaBridge } from '@/lib/bridge';
 import { useLeagueStore } from '@/stores/league';
 
 interface LeagueAutoNavigationControllerOptions {
-  bridge: Pick<LeagueDemaciaBridge, 'subscribeLeagueEvents'>;
+  bridge: Pick<
+    LeagueDemaciaBridge,
+    'subscribeLeagueClientProcessEvents' | 'subscribeLeagueEvents'
+  >;
   currentSummoner: () => CurrentSummonerDto | null;
   hydrateCareer: () => Promise<void>;
   refreshConnection: () => Promise<void>;
@@ -53,7 +57,9 @@ export function createLeagueAutoNavigationController(
 ) {
   const visitedCareerPuuids = new Set<string>();
   const visitedChampionKeys = new Set<string>();
+  let hasOpenedOpggListForChampSelect = false;
   let subscription: { unsubscribe: () => void } | null = null;
+  let processSubscription: { unsubscribe: () => void } | null = null;
   let fallbackTimer: number | undefined;
   let isStarted = false;
 
@@ -65,30 +71,78 @@ export function createLeagueAutoNavigationController(
     isStarted = true;
     await options.refreshConnection();
     await handleCareerNavigation();
-    const subscriptionResult = await options.bridge.subscribeLeagueEvents(handleLeagueEvent);
-    if (subscriptionResult.ok) {
-      subscription = subscriptionResult.data;
-      return;
+    await subscribeToLeagueClientProcessEvents();
+    const hasLeagueEventSubscription = await subscribeToLeagueEvents();
+    if (!hasLeagueEventSubscription) {
+      startFallbackTimer();
     }
-
-    fallbackTimer = window.setInterval(() => {
-      void refreshFallbackAutomationContext();
-    }, 5000);
   }
 
   function stop() {
     subscription?.unsubscribe();
     subscription = null;
-    if (fallbackTimer) {
-      window.clearInterval(fallbackTimer);
-      fallbackTimer = undefined;
-    }
+    processSubscription?.unsubscribe();
+    processSubscription = null;
+    stopFallbackTimer();
     isStarted = false;
   }
 
+  async function subscribeToLeagueClientProcessEvents() {
+    if (!options.bridge.subscribeLeagueClientProcessEvents) {
+      return;
+    }
+
+    const subscriptionResult =
+      await options.bridge.subscribeLeagueClientProcessEvents(
+        handleLeagueClientProcessEvent,
+      );
+    if (subscriptionResult.ok) {
+      processSubscription = subscriptionResult.data;
+    }
+  }
+
+  async function subscribeToLeagueEvents() {
+    subscription?.unsubscribe();
+    subscription = null;
+
+    const subscriptionResult =
+      await options.bridge.subscribeLeagueEvents(handleLeagueEvent);
+    if (subscriptionResult.ok) {
+      subscription = subscriptionResult.data;
+      stopFallbackTimer();
+      return true;
+    }
+
+    return false;
+  }
+
+  function handleLeagueClientProcessEvent(event: LeagueClientProcessEventDto) {
+    if (event.type === 'ended') {
+      subscription?.unsubscribe();
+      subscription = null;
+      options.setLiveGameInfoResult({
+        ok: false,
+        error: {
+          code: 'LEAGUE_CLIENT_OFFLINE',
+          message: '等待客户端连接中',
+        },
+      });
+      void options.refreshConnection();
+      return;
+    }
+
+    void refreshConnectedClientContext();
+  }
+
   function handleLeagueEvent(event: LeagueClientEventDto) {
-    if (event.type === 'gameflow-phase' && event.phase !== 'ChampSelect') {
-      visitedChampionKeys.clear();
+    if (event.type === 'gameflow-phase') {
+      if (event.phase !== 'ChampSelect') {
+        visitedChampionKeys.clear();
+        hasOpenedOpggListForChampSelect = false;
+        return;
+      }
+
+      void handleOpggListNavigation();
       return;
     }
 
@@ -101,6 +155,30 @@ export function createLeagueAutoNavigationController(
       ok: true,
     });
     void handleOpggNavigation(event.liveGameInfo);
+  }
+
+  async function handleOpggListNavigation() {
+    if (hasOpenedOpggListForChampSelect) {
+      return;
+    }
+
+    hasOpenedOpggListForChampSelect = true;
+    const currentRoute = options.router.currentRoute.value;
+    const currentView = currentRoute.query.view;
+    if (
+      currentRoute.path === '/opgg' &&
+      currentView === 'detail'
+    ) {
+      return;
+    }
+
+    await options.router.push({
+      path: '/opgg',
+      query: {
+        source: 'champ-select',
+        view: 'list',
+      },
+    });
   }
 
   async function handleCareerNavigation() {
@@ -149,6 +227,34 @@ export function createLeagueAutoNavigationController(
   async function refreshFallbackAutomationContext() {
     await options.refreshConnection();
     await handleCareerNavigation();
+  }
+
+  async function refreshConnectedClientContext() {
+    await options.refreshConnection();
+    await handleCareerNavigation();
+    const hasLeagueEventSubscription = await subscribeToLeagueEvents();
+    if (!hasLeagueEventSubscription) {
+      startFallbackTimer();
+    }
+  }
+
+  function startFallbackTimer() {
+    if (fallbackTimer) {
+      return;
+    }
+
+    fallbackTimer = window.setInterval(() => {
+      void refreshFallbackAutomationContext();
+    }, 5000);
+  }
+
+  function stopFallbackTimer() {
+    if (!fallbackTimer) {
+      return;
+    }
+
+    window.clearInterval(fallbackTimer);
+    fallbackTimer = undefined;
   }
 
   return {

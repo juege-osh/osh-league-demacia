@@ -8,6 +8,7 @@ import type {
 import {
   createChampionSelectionKey,
   resolveCareerNavigation,
+  resolveCurrentChampionSelection,
   resolveOpggNavigation,
 } from './leagueAutoNavigation';
 
@@ -38,7 +39,7 @@ describe('league auto navigation rules', () => {
     ).toBeNull();
   });
 
-  it('requests an OPGG detail navigation after self has selected a champion in champ select', () => {
+  it('requests an OPGG detail navigation after self has locked a champion in champ select', () => {
     const liveInfo: LiveGameInfoDto = {
       phase: 'ChampSelect',
       queueId: 420,
@@ -54,6 +55,7 @@ describe('league auto navigation rules', () => {
               puuid: 'self-puuid',
               summonerId: 488,
               championId: 103,
+              championLocked: true,
               championName: '阿狸',
               selectedPosition: '中路',
               recentSummary: {
@@ -119,5 +121,81 @@ describe('league auto navigation rules', () => {
     };
 
     expect(resolveOpggNavigation(liveInfo, currentSummoner, new Set())).toBeNull();
+  });
+
+  it('does not request OPGG detail navigation before self pick action is completed', () => {
+    const liveInfo: LiveGameInfoDto = {
+      phase: 'ChampSelect',
+      queueId: 420,
+      teams: [
+        {
+          side: 'ally',
+          label: 'ally',
+          available: true,
+          players: [
+            {
+              displayName: 'Spys#12270',
+              puuid: 'self-puuid',
+              summonerId: 488,
+              championId: 103,
+              championLocked: false,
+              championName: 'Ahri',
+              selectedPosition: 'middle',
+              recentSummary: {
+                games: 0,
+                wins: 0,
+                losses: 0,
+                kills: 0,
+                deaths: 0,
+                assists: 0,
+                kda: 0,
+              },
+              recentMatches: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(resolveOpggNavigation(liveInfo, currentSummoner, new Set())).toBeNull();
+  });
+
+  it('resolves the current selected champion without visited navigation state', () => {
+    const liveInfo: LiveGameInfoDto = {
+      phase: 'ChampSelect',
+      teams: [
+        {
+          side: 'ally',
+          label: '己方',
+          available: true,
+          players: [
+            {
+              displayName: 'Spys#12270',
+              puuid: 'self-puuid',
+              summonerId: 488,
+              championId: 157,
+              championName: '疾风剑豪',
+              selectedPosition: '中路',
+              recentSummary: {
+                games: 0,
+                wins: 0,
+                losses: 0,
+                kills: 0,
+                deaths: 0,
+                assists: 0,
+                kda: 0,
+              },
+              recentMatches: [],
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(resolveCurrentChampionSelection(liveInfo, currentSummoner)).toEqual({
+      championId: 157,
+      selectedPosition: '中路',
+    });
+    expect(resolveCurrentChampionSelection(liveInfo, null)).toBeNull();
   });
 });

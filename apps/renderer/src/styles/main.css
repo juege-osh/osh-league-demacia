@@ -2107,6 +2107,7 @@ a {
 }
 
 .opgg-view {
+  position: relative;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: 14px;
@@ -2116,6 +2117,59 @@ a {
   overflow: hidden;
 }
 
+.opgg-rune-toast {
+  position: absolute;
+  z-index: 30;
+  top: 18px;
+  left: 50%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  width: min(520px, calc(100% - 360px));
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid rgba(38, 214, 255, 0.52);
+  border-radius: 12px;
+  background: rgba(9, 18, 32, 0.96);
+  color: var(--text-primary);
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.35);
+  transform: translateX(-50%);
+}
+
+.opgg-rune-toast strong {
+  font-size: 0.86rem;
+  font-weight: 950;
+  white-space: nowrap;
+}
+
+.opgg-rune-toast span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.opgg-rune-toast.is-success {
+  border-color: rgba(73, 230, 161, 0.66);
+  background: rgba(12, 43, 35, 0.96);
+}
+
+.opgg-rune-toast.is-success strong {
+  color: #49e6a1;
+}
+
+.opgg-rune-toast.is-error {
+  border-color: rgba(255, 143, 143, 0.72);
+  background: rgba(53, 20, 27, 0.96);
+}
+
+.opgg-rune-toast.is-error strong {
+  color: #ff9f9f;
+}
+
 .opgg-toolbar {
   display: flex;
   align-items: center;
@@ -2123,38 +2177,11 @@ a {
   gap: 12px;
 }
 
-.opgg-brand {
-  display: grid;
-  place-items: center;
-  width: 58px;
-  height: 58px;
-  min-width: 58px;
-  border: 1px solid rgba(92, 113, 246, 0.35);
-  border-radius: 18px;
-  background:
-    radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.2), transparent 34%),
-    linear-gradient(145deg, rgba(54, 78, 152, 0.35), rgba(9, 18, 34, 0.62));
-  box-shadow:
-    0 18px 36px rgba(4, 10, 21, 0.32),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-
-.opgg-brand__icon {
-  display: block;
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  object-fit: contain;
-  filter: drop-shadow(0 10px 18px rgba(47, 95, 255, 0.22));
-}
-
-.opgg-view-switch {
+.opgg-toolbar-actions {
   display: inline-flex;
-  min-width: 48px;
-  padding: 4px;
-  border: 1px solid rgba(38, 214, 255, 0.18);
-  border-radius: 14px;
-  background: rgba(8, 15, 28, 0.46);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .opgg-view-switch__button {
@@ -2178,15 +2205,42 @@ a {
     box-shadow 140ms ease;
 }
 
+.opgg-current-champion-button {
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgba(38, 214, 255, 0.36);
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(31, 45, 68, 0.98), rgba(20, 30, 48, 0.98));
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 900;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.opgg-view-switch__button:hover,
+.opgg-view-switch__button:focus-visible,
+.opgg-current-champion-button:hover,
+.opgg-current-champion-button:focus-visible {
+  transform: translateY(-1px);
+  border-color: rgba(38, 214, 255, 0.66);
+  outline: none;
+}
+
 .opgg-view-switch__button:hover,
 .opgg-view-switch__button:focus-visible {
-  transform: translateY(-1px);
   background: linear-gradient(180deg, #9af8ff, #2bd4eb);
-  outline: none;
 }
 
 .opgg-view-switch__button:disabled {
   cursor: default;
+}
+
+.opgg-current-champion-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+  transform: none;
 }
 
 .opgg-view-switch__button.is-list-mode {
@@ -2334,6 +2388,22 @@ a {
   color: var(--text-muted);
 }
 
+.opgg-search.is-disabled,
+.opgg-select.is-disabled .opgg-select__trigger,
+.opgg-view-switch__button:disabled,
+.opgg-current-champion-button:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.opgg-search.is-disabled {
+  pointer-events: none;
+}
+
+.opgg-search input:disabled {
+  cursor: not-allowed;
+}
+
 .opgg-select {
   position: relative;
 }
@@ -2354,6 +2424,11 @@ a {
 .opgg-select__trigger:focus-visible {
   border-color: rgba(27, 198, 218, 0.55);
   outline: none;
+}
+
+.opgg-select.is-disabled .opgg-select__trigger:hover,
+.opgg-select.is-disabled .opgg-select__trigger:focus-visible {
+  border-color: var(--border);
 }
 
 .opgg-select__icon {
@@ -2492,6 +2567,25 @@ a {
   color: #f8d68d;
   font-size: 0.78rem;
   font-weight: 800;
+}
+
+.league-client-waiting-panel {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background:
+    linear-gradient(180deg, rgba(8, 15, 28, 0.92), rgba(7, 13, 24, 0.96));
+}
+
+.league-client-waiting-panel strong {
+  color: var(--text-primary);
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1.2;
+  text-align: center;
 }
 
 .opgg-table-head,
@@ -3285,6 +3379,12 @@ a {
   filter: brightness(1.05);
 }
 
+.opgg-apply-button:disabled {
+  cursor: not-allowed;
+  filter: grayscale(0.25);
+  opacity: 0.72;
+}
+
 .opgg-build-section--skills,
 .opgg-build-section--items,
 .opgg-build-section--counters {
@@ -3747,6 +3847,23 @@ a {
 .opgg-rune-apply-button {
   width: 100%;
   min-width: 0;
+}
+
+.opgg-rune-apply-status {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.opgg-rune-apply-status.is-success {
+  color: #49e6a1;
+}
+
+.opgg-rune-apply-status.is-error {
+  color: #ff8f8f;
 }
 
 .opgg-rune-preview__tree,

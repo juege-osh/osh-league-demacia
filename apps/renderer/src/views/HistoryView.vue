@@ -10,12 +10,13 @@
             v-model.trim="searchInput"
             class="history-search-input"
             :placeholder="searchPlaceholder"
+            :disabled="isWaitingForLeagueClient"
             spellcheck="false"
             type="text"
           >
           <button
             class="history-search-button"
-            :disabled="isSearching"
+            :disabled="isWaitingForLeagueClient || isSearching"
             type="submit"
             aria-label="查询战绩"
           >
@@ -33,6 +34,7 @@
             <button
               class="history-filter-trigger"
               type="button"
+              :disabled="isWaitingForLeagueClient"
               @click="toggleFilterMenu"
             >
               <span>{{ selectedFilterLabel }}</span>
@@ -50,6 +52,7 @@
                   selectedFilter === option.value ? 'is-active' : '',
                 ]"
                 type="button"
+                :disabled="isWaitingForLeagueClient"
                 @click="selectFilter(option.value)"
               >
                 {{ option.label }}
@@ -59,14 +62,19 @@
         </div>
       </div>
       <p
-        v-if="historySearchError"
+        v-if="!isWaitingForLeagueClient && historySearchError"
         class="history-search-error"
       >
         {{ historySearchError }}
       </p>
     </header>
 
-    <section class="history-layout">
+    <LeagueClientWaitingPanel v-if="isWaitingForLeagueClient" />
+
+    <section
+      v-else
+      class="history-layout"
+    >
       <aside class="debug-card history-sidebar">
         <ul class="history-list">
           <li
@@ -299,6 +307,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 
+import LeagueClientWaitingPanel from '@/components/league/LeagueClientWaitingPanel.vue';
 import baronIcon from '@/assets/icons/baron.svg';
 import banIcon from '@/assets/icons/ban.svg';
 import csIcon from '@/assets/icons/cs.svg';
@@ -309,6 +318,7 @@ import inhibitorIcon from '@/assets/icons/inhibitor.svg';
 import kdaIcon from '@/assets/icons/kda.svg';
 import towerIcon from '@/assets/icons/tower.svg';
 import { shouldLoadCurrentHistoryAfterConnection } from '@/composables/historyAutoLoad';
+import { shouldShowLeagueClientWaitingState } from '@/composables/leagueClientConnection';
 import {
   createInitialHistoryPageRequest,
   createNextHistoryPageRequest,
@@ -353,6 +363,9 @@ const currentPage = ref(1);
 const searchInput = ref('');
 const isSearching = ref(false);
 const pageSize = historyPageSize;
+const isWaitingForLeagueClient = computed(() =>
+  shouldShowLeagueClientWaitingState(leagueStore.clientStatus.state),
+);
 const filterOptions: Array<{ value: HistoryFilter; label: string }> = [
   { value: 'all', label: '全部' },
   { value: 'soloDuo', label: '单排/双排' },
@@ -439,11 +452,11 @@ const currentRiotId = computed(() => {
   return summoner?.displayName ?? '';
 });
 
-const searchPlaceholder = computed(() => currentRiotId.value || '输入 Riot ID，例如 Spys#12270');
+const searchPlaceholder = computed(() => '输入 Riot ID 查询战绩');
 
 const historySearchError = computed(() =>
   activeHistoryResult.value && !activeHistoryResult.value.ok
-    ? activeHistoryResult.value.error.message
+    ? formatHistorySearchError(activeHistoryResult.value.error.message)
     : '',
 );
 const isInitializingDetail = computed(() =>
@@ -533,6 +546,35 @@ watch(
     activeHistoryResult.value?.ok ?? false,
   ],
   async () => {
+    if (isWaitingForLeagueClient.value) {
+      resetHistoryPrefetchState();
+      selectedMatchId.value = '';
+      return;
+    }
+
+    if (searchedPuuid.value) {
+      const displayName =
+        searchedRiotId.value || leagueStore.viewedCareerSummonerRiotId || searchedPuuid.value;
+
+      if (leagueStore.searchedSummoner === displayName && leagueStore.searchedMatchHistoryResult?.ok) {
+        return;
+      }
+
+      searchInput.value = displayName;
+      await runMatchHistorySearchByPuuid(searchedPuuid.value, displayName, false);
+      return;
+    }
+
+    if (searchedRiotId.value) {
+      if (leagueStore.searchedSummoner === searchedRiotId.value && leagueStore.searchedMatchHistoryResult?.ok) {
+        return;
+      }
+
+      searchInput.value = searchedRiotId.value;
+      await runMatchHistorySearch(searchedRiotId.value, false);
+      return;
+    }
+
     await loadCurrentHistoryAfterConnection();
   },
   { immediate: true },
@@ -601,6 +643,10 @@ watch(currentRiotId, (nextRiotId) => {
 });
 
 async function searchMatchHistory() {
+  if (isWaitingForLeagueClient.value) {
+    return;
+  }
+
   const riotId = searchInput.value.trim();
   const normalizedRiotId = riotId.toLowerCase();
   const normalizedCurrentRiotId = currentRiotId.value.toLowerCase();
@@ -638,6 +684,10 @@ async function searchMatchHistory() {
 }
 
 async function runMatchHistorySearch(riotId: string, syncRoute: boolean) {
+  if (isWaitingForLeagueClient.value) {
+    return;
+  }
+
   resetHistoryPrefetchState();
   isSearching.value = true;
   selectedMatchId.value = '';
@@ -668,6 +718,10 @@ async function runMatchHistorySearchByPuuid(
   displayName: string,
   syncRoute: boolean,
 ) {
+  if (isWaitingForLeagueClient.value) {
+    return;
+  }
+
   resetHistoryPrefetchState();
   isSearching.value = true;
   selectedMatchId.value = '';
@@ -703,6 +757,10 @@ async function selectPlayerHistory(player: {
   gameName?: string;
   tagLine?: string;
 }) {
+  if (isWaitingForLeagueClient.value) {
+    return;
+  }
+
   const riotId = formatPlayerRiotId(player);
   if (player.puuid) {
     await router.push({
@@ -731,6 +789,10 @@ function clearSearchedMatchHistory() {
 }
 
 async function selectFirstVisibleMatch() {
+  if (isWaitingForLeagueClient.value) {
+    return;
+  }
+
   const firstEntry = pagedEntries.value[0];
   if (!firstEntry) {
     return;
@@ -740,6 +802,11 @@ async function selectFirstVisibleMatch() {
 }
 
 async function selectRequestedOrFirstMatch() {
+  if (isWaitingForLeagueClient.value) {
+    selectedMatchId.value = '';
+    return;
+  }
+
   const requestedMatchId = getRequestedMatchId();
   if (!requestedMatchId) {
     await selectFirstVisibleMatch();
@@ -759,6 +826,10 @@ async function selectRequestedOrFirstMatch() {
 }
 
 async function selectMatch(matchId: string, syncRoute = true) {
+  if (isWaitingForLeagueClient.value) {
+    return;
+  }
+
   if (selectedMatchId.value === matchId && detail.value?.ok) {
     return;
   }
@@ -827,11 +898,27 @@ function getSearchedPuuid() {
   return typeof value === 'string' ? value : '';
 }
 
+function formatHistorySearchError(message: string) {
+  if (!message) {
+    return '';
+  }
+
+  return /[a-z]/i.test(message) ? '暂时无法读取战绩，请确认客户端已连接后重试。' : message;
+}
+
 function toggleFilterMenu() {
+  if (isWaitingForLeagueClient.value) {
+    return;
+  }
+
   isFilterMenuOpen.value = !isFilterMenuOpen.value;
 }
 
 function selectFilter(value: HistoryFilter) {
+  if (isWaitingForLeagueClient.value) {
+    return;
+  }
+
   selectedFilter.value = value;
   isFilterMenuOpen.value = false;
 }
@@ -878,10 +965,18 @@ function matchesHistoryFilter(entry: { win: boolean; queueId?: number; queueLabe
 }
 
 function goPrevPage() {
+  if (isWaitingForLeagueClient.value) {
+    return;
+  }
+
   currentPage.value = Math.max(1, currentPage.value - 1);
 }
 
 async function goNextPage() {
+  if (isWaitingForLeagueClient.value) {
+    return;
+  }
+
   const nextPage = currentPage.value + 1;
   const loadedPageCount = totalPages.value;
 
@@ -904,6 +999,7 @@ function resetHistoryPrefetchState() {
 
 function startHistoryPrefetch() {
   if (
+    isWaitingForLeagueClient.value ||
     isPrefetchingHistory.value ||
     hasReachedHistoryEnd.value ||
     !activeHistoryResult.value?.ok ||
@@ -922,6 +1018,7 @@ async function prefetchHistoryEntries(runId: number) {
   try {
     while (
       runId === historyPrefetchRunId.value &&
+      !isWaitingForLeagueClient.value &&
       activeHistoryResult.value?.ok &&
       activeHistoryResult.value.data.hasMore
     ) {
@@ -951,6 +1048,10 @@ async function prefetchHistoryEntries(runId: number) {
 }
 
 async function loadMoreHistoryEntries(options: { showLoading?: boolean } = {}) {
+  if (isWaitingForLeagueClient.value) {
+    return false;
+  }
+
   if (!activeHistoryResult.value?.ok || !activeHistoryResult.value.data.hasMore) {
     return false;
   }

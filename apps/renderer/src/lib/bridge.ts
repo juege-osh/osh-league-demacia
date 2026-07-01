@@ -6,6 +6,7 @@ import type {
   AppSettings,
   LeagueClientStatusDto,
   LeagueClientEventDto,
+  LeagueClientProcessEventDto,
   LeagueConnectionDiagnosticsDto,
   LeagueDashboardSnapshotDto,
   CurrentSummonerDto,
@@ -94,6 +95,9 @@ export interface LeagueDemaciaBridge {
   getConnectionDiagnostics(): Promise<Result<LeagueConnectionDiagnosticsDto>>;
   subscribeLeagueEvents(
     handler: (event: LeagueClientEventDto) => void,
+  ): Promise<Result<{ unsubscribe: () => void }>>;
+  subscribeLeagueClientProcessEvents?(
+    handler: (event: LeagueClientProcessEventDto) => void,
   ): Promise<Result<{ unsubscribe: () => void }>>;
 }
 

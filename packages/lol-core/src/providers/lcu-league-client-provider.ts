@@ -253,6 +253,7 @@ interface LiveGameParticipantPayload {
   summonerId?: number;
   puuid?: string;
   championId?: number;
+  championLocked?: boolean;
   selectedPosition?: string;
   cellId?: number;
   teamParticipantId?: number;
@@ -272,7 +273,9 @@ interface AssetCatalog {
 
 interface RunePagePayload {
   id?: number;
+  current?: boolean;
   isDeletable?: boolean;
+  isEditable?: boolean;
 }
 
 interface OpggAssetMetadata {
@@ -595,8 +598,9 @@ export function createLcuLeagueClientProvider(
           ]);
           const queueId = gameflow?.gameData?.queue?.id;
           const mapId = gameflow?.gameData?.map?.id;
+          const lockedPickCellIds = getCompletedPickCellIds(champSelect);
           const allyPlayers = await mapLiveGamePlayers(
-            champSelect.myTeam ?? [],
+            applyChampionLockState(champSelect.myTeam ?? [], lockedPickCellIds),
             lockfile.data,
             assetCatalog,
             queueId,
@@ -1145,29 +1149,30 @@ export function createLcuLeagueClientProvider(
       }
 
       try {
+        const payload = toLcuRunePagePayload(runePage);
         const currentPage = await request<RunePagePayload>(
           lockfile.data,
           '/lol-perks/v1/currentpage',
         ).catch(() => null);
-        const payload = toLcuRunePagePayload(runePage);
 
-        if (currentPage?.id && currentPage.isDeletable !== false) {
+        if (currentPage?.id && currentPage.isEditable !== false) {
           await request<unknown>(
             lockfile.data,
             `/lol-perks/v1/pages/${currentPage.id}`,
             'PUT',
             undefined,
-            payload,
+            toLcuRunePageUpdatePayload(payload, currentPage.id),
           );
-        } else {
-          await request<unknown>(
-            lockfile.data,
-            '/lol-perks/v1/pages',
-            'POST',
-            undefined,
-            payload,
-          );
+          return ok({ applied: true });
         }
+
+        await request<unknown>(
+          lockfile.data,
+          '/lol-perks/v1/pages',
+          'POST',
+          undefined,
+          toLcuRunePageCreatePayload(payload),
+        );
 
         return ok({ applied: true });
       } catch (error) {
@@ -1427,8 +1432,9 @@ async function loadChampSelectLiveGameInfo(
   ]);
   const queueId = gameflow?.gameData?.queue?.id;
   const mapId = gameflow?.gameData?.map?.id;
+  const lockedPickCellIds = getCompletedPickCellIds(champSelect);
   const allyPlayers = await mapLiveGamePlayers(
-    champSelect.myTeam ?? [],
+    applyChampionLockState(champSelect.myTeam ?? [], lockedPickCellIds),
     lockfile,
     assetCatalog,
     queueId,
@@ -1577,6 +1583,26 @@ function toLcuRunePagePayload(request: ApplyRunePageRequestDto) {
     primaryStyleId: request.primaryStyleId,
     selectedPerkIds: request.selectedPerkIds,
     subStyleId: request.subStyleId,
+  };
+}
+
+function toLcuRunePageCreatePayload(payload: ReturnType<typeof toLcuRunePagePayload>) {
+  return {
+    ...payload,
+    isRecommendationOverride: false,
+    isTemporary: false,
+  };
+}
+
+function toLcuRunePageUpdatePayload(
+  payload: ReturnType<typeof toLcuRunePagePayload>,
+  pageId: number,
+) {
+  return {
+    ...payload,
+    id: pageId,
+    isRecommendationOverride: false,
+    isTemporary: false,
   };
 }
 
@@ -1784,6 +1810,35 @@ function sortLiveParticipants(
   });
 }
 
+function getCompletedPickCellIds(session: ChampSelectSessionPayload): ReadonlySet<number> {
+  return new Set(
+    (session.actions ?? [])
+      .flat()
+      .filter(
+        (action) =>
+          action.type === 'pick' &&
+          action.completed === true &&
+          typeof action.actorCellId === 'number',
+      )
+      .map((action) => action.actorCellId as number),
+  );
+}
+
+function applyChampionLockState(
+  participants: LiveGameParticipantPayload[],
+  lockedPickCellIds: ReadonlySet<number>,
+): LiveGameParticipantPayload[] {
+  if (lockedPickCellIds.size === 0) {
+    return participants;
+  }
+
+  return participants.map((participant) => ({
+    ...participant,
+    championLocked:
+      typeof participant.cellId === 'number' && lockedPickCellIds.has(participant.cellId),
+  }));
+}
+
 async function mapLiveGamePlayers(
   participants: LiveGameParticipantPayload[],
   lockfile: LeagueLockfileInfo,
@@ -1850,6 +1905,7 @@ async function mapLiveGamePlayer(
     gameName: summoner?.gameName ?? participant.gameName,
     tagLine: summoner?.tagLine ?? participant.tagLine,
     championId,
+    championLocked: participant.championLocked,
     championName,
     championIconUrl: championId
       ? await resolveRenderableAssetUrl(

@@ -14,6 +14,7 @@
       <button
         class="settings-submit live-game-refresh"
         type="button"
+        :disabled="isWaitingForLeagueClient"
         @click="refresh"
       >
         刷新
@@ -36,13 +37,18 @@
     </section>
 
     <p
-      v-if="liveGameError"
+      v-if="!isWaitingForLeagueClient && liveGameError"
       class="live-game-error"
     >
       {{ liveGameError }}
     </p>
 
-    <section class="live-game-team-tabs">
+    <LeagueClientWaitingPanel v-if="isWaitingForLeagueClient" />
+
+    <section
+      v-else
+      class="live-game-team-tabs"
+    >
       <button
         v-for="team in teams"
         :key="team.side"
@@ -57,7 +63,7 @@
     </section>
 
     <section
-      v-if="activeTeam?.available"
+      v-if="!isWaitingForLeagueClient && activeTeam?.available"
       class="live-game-seraphine-board"
     >
       <aside class="live-game-seraphine-side">
@@ -150,7 +156,7 @@
     </section>
 
     <section
-      v-else
+      v-else-if="!isWaitingForLeagueClient"
       class="live-game-empty"
     >
       <h2>{{ emptyTitle }}</h2>
@@ -161,9 +167,14 @@
 
 <script setup lang="ts">
 import type { LiveGamePlayerDto, LiveGameTeamSide } from '@league-demacia/shared';
-import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useRouter } from 'vue-router';
 
+import LeagueClientWaitingPanel from '@/components/league/LeagueClientWaitingPanel.vue';
+import {
+  isLeagueClientReady,
+  shouldShowLeagueClientWaitingState,
+} from '@/composables/leagueClientConnection';
 import { useLeagueStore } from '@/stores/league';
 
 const leagueStore = useLeagueStore();
@@ -174,8 +185,14 @@ const fallbackChampionIcon =
   'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/champion-icons/-1.png';
 let refreshTimer: number | undefined;
 
+const isLeagueClientConnected = computed(() => isLeagueClientReady(leagueStore.clientStatus.state));
+const isWaitingForLeagueClient = computed(() =>
+  shouldShowLeagueClientWaitingState(leagueStore.clientStatus.state),
+);
 const liveInfo = computed(() =>
-  leagueStore.liveGameInfoResult?.ok ? leagueStore.liveGameInfoResult.data : null,
+  isLeagueClientConnected.value && leagueStore.liveGameInfoResult?.ok
+    ? leagueStore.liveGameInfoResult.data
+    : null,
 );
 const liveGameError = computed(() =>
   leagueStore.liveGameInfoResult && !leagueStore.liveGameInfoResult.ok
@@ -238,7 +255,28 @@ watchEffect(() => {
 });
 
 async function refresh() {
+  if (!isLeagueClientConnected.value) {
+    return;
+  }
+
   await leagueStore.loadLiveGameInfo();
+}
+
+function startLiveGamePolling() {
+  if (refreshTimer || !isLeagueClientConnected.value) {
+    return;
+  }
+
+  refreshTimer = window.setInterval(refresh, 10000);
+}
+
+function stopLiveGamePolling() {
+  if (!refreshTimer) {
+    return;
+  }
+
+  window.clearInterval(refreshTimer);
+  refreshTimer = undefined;
 }
 
 function getPlayerKey(player: LiveGamePlayerDto) {
@@ -301,13 +339,22 @@ function onImageError(event: Event) {
 }
 
 onMounted(async () => {
+  await leagueStore.refreshConnection();
   await refresh();
-  refreshTimer = window.setInterval(refresh, 10000);
+  startLiveGamePolling();
+});
+
+watch(isLeagueClientConnected, async (connected) => {
+  if (!connected) {
+    stopLiveGamePolling();
+    return;
+  }
+
+  await refresh();
+  startLiveGamePolling();
 });
 
 onBeforeUnmount(() => {
-  if (refreshTimer) {
-    window.clearInterval(refreshTimer);
-  }
+  stopLiveGamePolling();
 });
 </script>

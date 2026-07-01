@@ -99,6 +99,20 @@ npm run dev
 npm run build
 ```
 
+如果需要生成 GitHub Release 可上传的 Windows 压缩包：
+
+```bash
+npm run dist
+```
+
+产物位置：
+
+```text
+apps/desktop/release/League-Demacia-0.1.0-win-x64.zip
+```
+
+用户下载后解压，运行其中的 `League Demacia.exe` 即可。
+
 ## 常用命令
 
 ```bash
@@ -110,6 +124,12 @@ npm run dev
 
 # 构建 Electron 主进程、preload 和 renderer
 npm run build
+
+# 生成可发布的 Windows zip 包
+npm run dist
+
+# 仅生成未压缩的 win-unpacked 目录
+npm run pack
 
 # TypeScript 类型检查
 npm run typecheck
@@ -277,9 +297,19 @@ npm run test
 
 - 不提交 `node_modules/`。
 - 不提交 `apps/desktop/dist/`、`apps/desktop/out/` 等构建产物。
+- 不提交 `apps/desktop/release/`，发布包应上传到 GitHub Releases。
 - 不提交本机 League 客户端凭据、lockfile、日志或真实认证 token。
 - 确认 `.gitignore` 已覆盖本地临时文件。
 - 至少运行一次 `npm run typecheck` 和 `npm run lint`。
+
+发布 Windows 可运行版本的推荐流程：
+
+1. 本地执行 `npm run dist`。
+2. 打开 GitHub 仓库的 Releases 页面。
+3. 点击 `Draft a new release`。
+4. 创建版本号，例如 `v0.1.0`。
+5. 上传 `apps/desktop/release/League-Demacia-0.1.0-win-x64.zip`。
+6. 用户下载 zip 后解压，运行 `League Demacia.exe`。
 
 ## 当前限制
 

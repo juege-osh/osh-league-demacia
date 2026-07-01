@@ -12,6 +12,18 @@ export interface LeagueClientStatusDto {
   message: string;
 }
 
+export type LeagueClientProcessEventType =
+  | 'started'
+  | 'changed'
+  | 'ended';
+
+export interface LeagueClientProcessEventDto {
+  type: LeagueClientProcessEventType;
+  processId?: number;
+  previousProcessId?: number;
+  receivedAt: string;
+}
+
 export interface LeagueDashboardSnapshotDto {
   clientStatus: LeagueClientStatusDto;
   lastUpdatedAt: string;
@@ -69,6 +81,7 @@ export interface LiveGamePlayerDto {
   gameName?: string;
   tagLine?: string;
   championId?: number;
+  championLocked?: boolean;
   championName: string;
   championIconUrl?: string;
   selectedPosition?: string;

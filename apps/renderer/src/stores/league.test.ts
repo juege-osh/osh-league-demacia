@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { err, ok, type MatchHistoryDto, type MatchHistoryEntryDto } from '@league-demacia/shared';
+import {
+  err,
+  ok,
+  type LiveGameInfoDto,
+  type MatchHistoryDto,
+  type MatchHistoryEntryDto,
+} from '@league-demacia/shared';
 
-import { mergeMatchHistoryResult } from './league';
+import { mergeLiveGameInfoResult, mergeMatchHistoryResult } from './league';
 
 function makeEntry(matchId: string): MatchHistoryEntryDto {
   return {
@@ -51,5 +57,70 @@ describe('mergeMatchHistoryResult', () => {
     });
 
     expect(mergeMatchHistoryResult(previous, next, true)).toEqual(previous);
+  });
+});
+
+describe('mergeLiveGameInfoResult', () => {
+  it('keeps the previous player list when EndOfGame returns empty teams', () => {
+    const previousData: LiveGameInfoDto = {
+      phase: 'InProgress',
+      queueId: 420,
+      queueLabel: '单双排',
+      mapName: '召唤师峡谷',
+      teams: [
+        {
+          available: true,
+          label: '己方',
+          players: [
+            {
+              championName: '不祥之刃',
+              displayName: 'Spys',
+              recentMatches: [],
+              recentSummary: {
+                assists: 0,
+                deaths: 0,
+                games: 0,
+                kda: 0,
+                kills: 0,
+                losses: 0,
+                wins: 0,
+              },
+            },
+          ],
+          side: 'ally',
+        },
+        {
+          available: false,
+          label: '敌方',
+          players: [],
+          side: 'enemy',
+        },
+      ],
+    };
+    const previous = ok<LiveGameInfoDto>(previousData);
+    const next = ok<LiveGameInfoDto>({
+      phase: 'EndOfGame',
+      teams: [
+        {
+          available: false,
+          label: '己方',
+          players: [],
+          side: 'ally',
+        },
+        {
+          available: false,
+          label: '敌方',
+          players: [],
+          side: 'enemy',
+        },
+      ],
+    });
+
+    expect(mergeLiveGameInfoResult(previous, next)).toEqual(
+      ok({
+        ...previousData,
+        phase: 'EndOfGame',
+      }),
+    );
   });
 });

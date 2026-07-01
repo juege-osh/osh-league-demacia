@@ -263,6 +263,7 @@ describe('createLcuLeagueClientProvider', () => {
             players: expect.arrayContaining([
               expect.objectContaining({
                 championId: 103,
+                championLocked: true,
                 displayName: 'Spys#12270',
                 selectedPosition: '中路',
               }),
@@ -1258,6 +1259,8 @@ describe('createLcuLeagueClientProvider', () => {
       if (path === '/lol-perks/v1/currentpage') {
         return {
           id: 7,
+          current: true,
+          isEditable: true,
           isDeletable: true,
           name: '旧符文页',
         };
@@ -1284,6 +1287,9 @@ describe('createLcuLeagueClientProvider', () => {
       {
         body: {
           current: true,
+          id: 7,
+          isRecommendationOverride: false,
+          isTemporary: false,
           name: '不祥之刃 OP.GG',
           primaryStyleId: 8100,
           selectedPerkIds: [8112, 8126, 8140, 8105, 8224, 8233, 5008, 5008, 5001],
@@ -1291,6 +1297,62 @@ describe('createLcuLeagueClientProvider', () => {
         },
         method: 'PUT',
         path: '/lol-perks/v1/pages/7',
+      },
+    ]);
+  });
+
+  it('creates a fresh current rune page before applying selected runes', async () => {
+    const lockfileReader = {
+      read: vi.fn().mockResolvedValue(
+        ok({
+          processName: 'LeagueClientUx',
+          path: 'C:/lockfile',
+          port: 2999,
+          password: 'secret',
+          protocol: 'https',
+        }),
+      ),
+    };
+    const calls: Array<{ body?: unknown; method?: string; path: string }> = [];
+    const request = vi.fn(async (_lockfile, path: string, method?: string, _params?: unknown, body?: unknown) => {
+      calls.push({ body, method, path });
+      if (path === '/lol-perks/v1/pages' && method === 'POST') {
+        return {
+          id: 9,
+          isEditable: true,
+        };
+      }
+
+      return {};
+    });
+
+    const provider = createLcuLeagueClientProvider(lockfileReader, request);
+    const result = await provider.applyRunePage({
+      name: 'OP.GG',
+      primaryStyleId: 8100,
+      subStyleId: 8200,
+      selectedPerkIds: [8112, 8126, 8140, 8105, 8224, 8233, 5008, 5008, 5001],
+    });
+
+    expect(result).toEqual(ok({ applied: true }));
+    expect(calls).toEqual([
+      {
+        body: undefined,
+        method: undefined,
+        path: '/lol-perks/v1/currentpage',
+      },
+      {
+        body: {
+          current: true,
+          name: 'OP.GG',
+          primaryStyleId: 8100,
+          isRecommendationOverride: false,
+          isTemporary: false,
+          selectedPerkIds: [8112, 8126, 8140, 8105, 8224, 8233, 5008, 5008, 5001],
+          subStyleId: 8200,
+        },
+        method: 'POST',
+        path: '/lol-perks/v1/pages',
       },
     ]);
   });

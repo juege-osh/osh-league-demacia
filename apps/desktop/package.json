@@ -1,8 +1,12 @@
 {
   "name": "@league-demacia/desktop",
   "private": true,
+  "version": "0.1.0",
+  "description": "League Demacia desktop assistant",
+  "author": "League Demacia",
   "type": "module",
   "main": "dist/main/index.js",
+  "dependencies": {},
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",

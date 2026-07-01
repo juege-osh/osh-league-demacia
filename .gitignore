@@ -8,6 +8,7 @@ apps/desktop/dist
 apps/renderer/dist
 .idea
 apps/desktop/out
+apps/desktop/release
 LeagueAkari
 frank
 seraphine

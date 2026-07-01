@@ -13,6 +13,7 @@ import {
 import { createAutoAcceptLoop } from './auto-accept-loop';
 import { createAutomationState } from './automation-state';
 import { createLeagueConnectionDiagnosticsService } from './league-connection-diagnostics';
+import { createLeagueClientProcessListener } from './league-client-process-listener';
 
 export function createServiceContainer(appVersion: string) {
   const logger = createConsoleLogger();
@@ -23,6 +24,11 @@ export function createServiceContainer(appVersion: string) {
   const matchHistoryService = createMatchHistoryService(leagueClientProvider);
   const leagueConnectionDiagnosticsService =
     createLeagueConnectionDiagnosticsService(lockfileReader);
+  const leagueClientProcessListener = createLeagueClientProcessListener({
+    onError: (error) => {
+      logger.error('League client process listener failed.', error);
+    },
+  });
   const automationState = createAutomationState();
   const autoAcceptLoop = createAutoAcceptLoop(
     leagueClientProvider,
@@ -38,6 +44,7 @@ export function createServiceContainer(appVersion: string) {
     dashboardService,
     matchHistoryService,
     leagueConnectionDiagnosticsService,
+    leagueClientProcessListener,
     automationState,
     autoAcceptLoop,
     appInfo,

@@ -1,0 +1,52 @@
+appId: com.league-demacia.app
+productName: League Demacia
+copyright: Copyright © 2026 League Demacia
+electronVersion: 35.7.5
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
+
+directories:
+  output: release
+
+files:
+  - dist/**/*
+  - out/renderer/**/*
+  - resources/**/*
+  - package.json
+
+extraResources:
+  - from: resources
+    to: .
+
+extraMetadata:
+  main: dist/main/index.js
+
+asar: true
+compression: store
+
+win:
+  icon: resources/app-icon.ico
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  signAndEditExecutable: false
+  signDlls: false
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  artifactName: ${productName}-Setup-${version}-${arch}.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: League Demacia
+
+portable:
+  artifactName: ${productName}-Portable-${version}-${arch}.${ext}

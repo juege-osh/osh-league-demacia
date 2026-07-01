@@ -1,22 +1,17 @@
 ﻿<template>
   <section class="page-panel opgg-view">
-    <header class="opgg-toolbar">
-      <div
-        class="opgg-brand"
-        aria-label="OP.GG"
-        title="OP.GG"
-      >
-        <img
-          class="opgg-brand__icon"
-          :src="opggIconUrl"
-          alt="OP.GG"
-        >
-      </div>
+    <div
+      v-if="runeApplyMessage"
+      :class="['opgg-rune-toast', `is-${runeApplyTone}`]"
+      role="status"
+      aria-live="polite"
+    >
+      <strong>{{ runeApplyTitle }}</strong>
+      <span>{{ runeApplyMessage }}</span>
+    </div>
 
-      <div
-        class="opgg-view-switch"
-        aria-label="OP.GG 展示模式"
-      >
+    <header class="opgg-toolbar">
+      <div class="opgg-toolbar-actions">
         <button
           :class="[
             'opgg-view-switch__button',
@@ -24,9 +19,9 @@
           ]"
           type="button"
           :aria-label="viewModeSwitchTitle"
-          :aria-disabled="viewMode === 'list'"
+          :aria-disabled="isOpggWaitingForClient || viewMode === 'list'"
+          :disabled="isOpggWaitingForClient || viewMode === 'list'"
           :title="viewModeSwitchTitle"
-          :tabindex="viewMode === 'list' ? -1 : 0"
           @click="toggleViewMode"
         >
           <span :class="viewModeSwitchIconClass" />
@@ -37,10 +32,28 @@
             {{ viewModeSwitchLabel }}
           </span>
         </button>
+
+        <button
+          type="button"
+          class="opgg-current-champion-button"
+          :disabled="isCurrentChampionButtonDisabled"
+          :title="currentChampionButtonTitle"
+          @click="openCurrentChampionDetail"
+        >
+          {{ isOpeningCurrentChampion ? '读取中...' : '当前英雄' }}
+        </button>
       </div>
 
       <div class="opgg-controls">
-        <label :class="['opgg-search', { 'is-expanded': searchFocused || searchText }]">
+        <label
+          :class="[
+            'opgg-search',
+            {
+              'is-expanded': searchFocused || searchText,
+              'is-disabled': isOpggWaitingForClient,
+            },
+          ]"
+        >
           <span
             class="opgg-search__icon"
             aria-hidden="true"
@@ -49,6 +62,7 @@
             v-model.trim="searchText"
             type="search"
             placeholder="输入英雄名称"
+            :disabled="isOpggWaitingForClient"
             @focus="searchFocused = true"
             @blur="searchFocused = false"
           >
@@ -57,20 +71,24 @@
         <OpggDropdown
           v-model="selectedMode"
           :options="modes"
+          :disabled="isOpggWaitingForClient"
         />
         <OpggDropdown
           v-model="selectedRegion"
           :options="regions"
+          :disabled="isOpggWaitingForClient"
         />
         <OpggDropdown
           v-if="showTierFilter"
           v-model="selectedTier"
           :options="tiers"
+          :disabled="isOpggWaitingForClient"
         />
         <OpggDropdown
           v-if="showPositionFilter"
           v-model="selectedPosition"
           :options="positions"
+          :disabled="isOpggWaitingForClient"
         />
 
         <div class="opgg-version">
@@ -79,8 +97,10 @@
       </div>
     </header>
 
+    <LeagueClientWaitingPanel v-if="isOpggWaitingForClient" />
+
     <section
-      v-if="viewMode === 'list'"
+      v-else-if="viewMode === 'list'"
       class="opgg-table-card"
     >
       <div
@@ -425,9 +445,10 @@
                 <button
                   type="button"
                   class="opgg-apply-button opgg-rune-apply-button"
+                  :disabled="isApplyingRunePage"
                   @click="applySelectedRunePage"
                 >
-                  一键应用
+                  {{ isApplyingRunePage ? '应用中...' : '一键应用' }}
                 </button>
               </div>
             </div>
@@ -578,11 +599,18 @@ import type {
   OpggChampionRuneChoiceDto,
   OpggChampionTierEntryDto,
 } from '@league-demacia/shared';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
+import LeagueClientWaitingPanel from '@/components/league/LeagueClientWaitingPanel.vue';
 import OpggChoiceList from '@/components/opgg/OpggChoiceList.vue';
 import OpggDropdown from '@/components/opgg/OpggDropdown.vue';
-import opggIconUrl from '@/assets/icons/opgg.svg';
+import {
+  isLeagueClientReady,
+  shouldShowLeagueClientWaitingState,
+} from '@/composables/leagueClientConnection';
+import { resolveCurrentChampionSelection } from '@/composables/leagueAutoNavigation';
+import { formatRuneApplyError } from '@/composables/runeApplyFeedback';
+import { formatLeagueDemaciaRunePageName } from '@/composables/runePageName';
 import { useLeagueStore } from '@/stores/league';
 import { useRoute } from 'vue-router';
 
@@ -620,8 +648,14 @@ const selectedRuneIndex = ref(0);
 const viewMode = ref<OpggViewMode>('list');
 const isLoadingTierList = ref(false);
 const isLoadingBuild = ref(false);
+const isApplyingRunePage = ref(false);
+const isOpeningCurrentChampion = ref(false);
+const runeApplyMessage = ref('');
+const runeApplyTone = ref<'success' | 'error'>('success');
+const runeApplyTitle = ref('');
 let tierListRequestId = 0;
 let championBuildRequestId = 0;
+let runeApplyMessageTimer: ReturnType<typeof window.setTimeout> | null = null;
 
 const modes: Array<SelectOption<OpggMode>> = [
   { value: 'ranked', label: '召唤师峡谷', icon: '●' },
@@ -756,6 +790,27 @@ const requestTier = computed(() => (showTierFilter.value ? selectedTier.value : 
 const requestPosition = computed(() =>
   showPositionFilter.value ? selectedPosition.value : 'none',
 );
+const isLeagueClientConnected = computed(() => isLeagueClientReady(leagueStore.clientStatus.state));
+const isOpggWaitingForClient = computed(() =>
+  shouldShowLeagueClientWaitingState(leagueStore.clientStatus.state),
+);
+const currentSummoner = computed(() =>
+  leagueStore.currentSummonerResult?.ok ? leagueStore.currentSummonerResult.data : null,
+);
+const liveGameInfo = computed(() =>
+  leagueStore.liveGameInfoResult?.ok ? leagueStore.liveGameInfoResult.data : null,
+);
+const currentChampionSelection = computed(() =>
+  resolveCurrentChampionSelection(liveGameInfo.value, currentSummoner.value),
+);
+const isCurrentChampionButtonDisabled = computed(() =>
+  !isLeagueClientConnected.value || isOpeningCurrentChampion.value,
+);
+const currentChampionButtonTitle = computed(() =>
+  currentChampionSelection.value
+    ? '打开当前游戏选中英雄的 OP.GG 详情'
+    : '读取当前游戏选中英雄并打开详情',
+);
 const tierList = computed(() =>
   leagueStore.opggTierListResult?.ok
     ? leagueStore.opggTierListResult.data.entries
@@ -880,11 +935,19 @@ const positionLabel = computed(() => {
 watch(
   [selectedMode, selectedRegion, selectedTier, selectedPosition],
   async () => {
+    if (!isLeagueClientConnected.value) {
+      return;
+    }
+
     await loadTierList();
   },
 );
 
 watch(filteredChampions, (champions) => {
+  if (!isLeagueClientConnected.value) {
+    return;
+  }
+
   if (!champions.length) {
     if (!selectedChampionId.value) {
       selectedChampionId.value = null;
@@ -937,13 +1000,31 @@ watch(
 watch(
   [viewMode, selectedChampionId, selectedMode, selectedRegion, selectedTier, selectedPosition],
   async () => {
-    if (viewMode.value === 'detail') {
+    if (isLeagueClientConnected.value && viewMode.value === 'detail') {
       await loadSelectedChampionBuild();
     }
   },
 );
 
+watch(isLeagueClientConnected, async (connected) => {
+  if (!connected) {
+    tierListRequestId += 1;
+    championBuildRequestId += 1;
+    isLoadingTierList.value = false;
+    isLoadingBuild.value = false;
+    return;
+  }
+
+  await applyRouteSelection();
+  await loadTierList();
+});
+
 async function loadTierList() {
+  if (!isLeagueClientConnected.value) {
+    isLoadingTierList.value = false;
+    return;
+  }
+
   const requestId = ++tierListRequestId;
   isLoadingTierList.value = true;
 
@@ -985,23 +1066,54 @@ async function applyRouteSelection() {
 }
 
 function selectChampion(champion: OpggChampionTierEntryDto) {
+  if (!isLeagueClientConnected.value) {
+    return;
+  }
+
   selectedChampionId.value = champion.championId;
   void showChampionDetail();
 }
 
 function selectRuneChoice(index: number) {
   selectedRuneIndex.value = index;
+  clearRuneApplyMessage();
 }
 
 async function toggleViewMode() {
-  if (viewMode.value === 'list') {
+  if (isOpggWaitingForClient.value || viewMode.value === 'list') {
     return;
   }
 
   viewMode.value = 'list';
 }
 
+async function openCurrentChampionDetail() {
+  if (!isLeagueClientConnected.value || isOpeningCurrentChampion.value) {
+    return;
+  }
+
+  isOpeningCurrentChampion.value = true;
+  try {
+    await leagueStore.loadLiveGameInfo();
+
+    const selection = currentChampionSelection.value;
+    if (!selection) {
+      return;
+    }
+
+    selectedChampionId.value = selection.championId;
+    viewMode.value = 'detail';
+    await loadSelectedChampionBuild();
+  } finally {
+    isOpeningCurrentChampion.value = false;
+  }
+}
+
 function showChampionDetail() {
+  if (!isLeagueClientConnected.value) {
+    return;
+  }
+
   if (!selectedChampionId.value && filteredChampions.value[0]) {
     selectedChampionId.value = filteredChampions.value[0].championId;
   }
@@ -1011,7 +1123,8 @@ function showChampionDetail() {
 
 async function loadSelectedChampionBuild() {
   const championId = selectedChampionId.value;
-  if (!championId) {
+  if (!isLeagueClientConnected.value || !championId) {
+    isLoadingBuild.value = false;
     return;
   }
 
@@ -1120,16 +1233,57 @@ function formatCounterRate(counter: OpggChampionCounterDto) {
 async function applySelectedRunePage() {
   const choice = selectedRuneChoice.value;
   const champion = championBuild.value?.summary;
-  if (!choice?.primaryTree?.id || !choice.secondaryTree?.id || choice.ids.length === 0) {
+  clearRuneApplyMessage();
+  if (
+    !isLeagueClientConnected.value ||
+    !choice?.primaryTree?.id ||
+    !choice.secondaryTree?.id ||
+    choice.ids.length === 0
+  ) {
     return;
   }
 
-  await leagueStore.applyRunePage({
-    name: `${champion?.name ?? 'OP.GG'} OP.GG`,
-    primaryStyleId: choice.primaryTree.id,
-    subStyleId: choice.secondaryTree.id,
-    selectedPerkIds: choice.ids,
-  });
+  isApplyingRunePage.value = true;
+  try {
+    const result = await leagueStore.applyRunePage({
+      name: formatLeagueDemaciaRunePageName(champion?.name),
+      primaryStyleId: Number(choice.primaryTree.id),
+      subStyleId: Number(choice.secondaryTree.id),
+      selectedPerkIds: choice.ids.map((id) => Number(id)),
+    });
+
+    if (result.ok) {
+      showRuneApplyMessage('应用成功', '符文已应用到客户端，当前符文页已更新。', 'success');
+      return;
+    }
+
+    showRuneApplyMessage('应用失败', formatRuneApplyError(result.error), 'error');
+  } finally {
+    isApplyingRunePage.value = false;
+  }
+}
+
+function showRuneApplyMessage(title: string, message: string, tone: 'success' | 'error') {
+  runeApplyTitle.value = title;
+  runeApplyMessage.value = message;
+  runeApplyTone.value = tone;
+
+  if (runeApplyMessageTimer) {
+    window.clearTimeout(runeApplyMessageTimer);
+  }
+
+  runeApplyMessageTimer = window.setTimeout(() => {
+    clearRuneApplyMessage();
+  }, 4000);
+}
+
+function clearRuneApplyMessage() {
+  runeApplyTitle.value = '';
+  runeApplyMessage.value = '';
+  if (runeApplyMessageTimer) {
+    window.clearTimeout(runeApplyMessageTimer);
+    runeApplyMessageTimer = null;
+  }
 }
 
 function normalizeTier(tier?: number) {
@@ -1157,5 +1311,9 @@ function onImageError(event: Event) {
 onMounted(async () => {
   await applyRouteSelection();
   await loadTierList();
+});
+
+onUnmounted(() => {
+  clearRuneApplyMessage();
 });
 </script>

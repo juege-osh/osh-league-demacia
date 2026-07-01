@@ -56,20 +56,32 @@
         <button
           class="settings-submit"
           type="button"
+          :disabled="isWaitingForLeagueClient"
           @click="refreshCareer"
         >
           刷新
         </button>
         <RouterLink
-          class="career-secondary-button"
+          :class="[
+            'career-secondary-button',
+            { 'is-disabled': isWaitingForLeagueClient },
+          ]"
           :to="historyLink"
+          :aria-disabled="isWaitingForLeagueClient"
+          :tabindex="isWaitingForLeagueClient ? -1 : 0"
+          @click.prevent="handleHistoryLinkClick"
         >
           历史战绩
         </RouterLink>
       </div>
     </header>
 
-    <section class="debug-card career-rank-card">
+    <LeagueClientWaitingPanel v-if="isWaitingForLeagueClient" />
+
+    <section
+      v-else
+      class="debug-card career-rank-card"
+    >
       <p
         v-if="careerProfileError"
         class="career-error"
@@ -108,7 +120,10 @@
       </div>
     </section>
 
-    <section class="debug-card career-matches-card">
+    <section
+      v-if="!isWaitingForLeagueClient"
+      class="debug-card career-matches-card"
+    >
       <div class="career-section-header">
         <h2>近期对局（最近 {{ recentEntries.length }} 场）</h2>
         <div class="career-recent-summary">
@@ -242,9 +257,14 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 
 import type { RankedQueueStatsDto } from '@league-demacia/shared';
+import LeagueClientWaitingPanel from '@/components/league/LeagueClientWaitingPanel.vue';
 import goldIcon from '@/assets/icons/gold.svg';
 import mapIcon from '@/assets/icons/map.svg';
 import timeIcon from '@/assets/icons/time.svg';
+import {
+  isLeagueClientReady,
+  shouldShowLeagueClientWaitingState,
+} from '@/composables/leagueClientConnection';
 import { useLeagueStore } from '@/stores/league';
 
 const leagueStore = useLeagueStore();
@@ -256,6 +276,10 @@ const careerMetaIcons = {
   map: mapIcon,
   time: timeIcon,
 } as const;
+const isLeagueClientConnected = computed(() => isLeagueClientReady(leagueStore.clientStatus.state));
+const isWaitingForLeagueClient = computed(() =>
+  shouldShowLeagueClientWaitingState(leagueStore.clientStatus.state),
+);
 
 const viewedPuuid = computed(() => {
   const value = route.query.puuid;
@@ -269,19 +293,25 @@ const viewedPuuid = computed(() => {
 const isViewingOtherSummoner = computed(() => Boolean(viewedPuuid.value));
 
 const currentSummoner = computed(() =>
-  isViewingOtherSummoner.value
+  !isLeagueClientConnected.value
+    ? null
+    : isViewingOtherSummoner.value
     ? (leagueStore.viewedCareerSummonerResult?.ok ? leagueStore.viewedCareerSummonerResult.data : null)
     : (leagueStore.currentSummonerResult?.ok ? leagueStore.currentSummonerResult.data : null),
 );
 
 const rankedStats = computed(() =>
-  isViewingOtherSummoner.value
+  !isLeagueClientConnected.value
+    ? null
+    : isViewingOtherSummoner.value
     ? (leagueStore.viewedCareerRankedStatsResult?.ok ? leagueStore.viewedCareerRankedStatsResult.data : null)
     : (leagueStore.rankedStatsResult?.ok ? leagueStore.rankedStatsResult.data : null),
 );
 
 const entries = computed(() =>
-  isViewingOtherSummoner.value
+  !isLeagueClientConnected.value
+    ? []
+    : isViewingOtherSummoner.value
     ? (leagueStore.viewedCareerMatchHistoryResult?.ok ? leagueStore.viewedCareerMatchHistoryResult.data.entries : [])
     : (leagueStore.matchHistoryResult?.ok ? leagueStore.matchHistoryResult.data.entries : []),
 );
@@ -391,6 +421,13 @@ const rankRows = computed(() => {
 });
 
 async function refreshCareer() {
+  if (!isLeagueClientConnected.value) {
+    await leagueStore.refreshConnection();
+    if (!isLeagueClientConnected.value) {
+      return;
+    }
+  }
+
   if (viewedPuuid.value) {
     leagueStore.setViewedCareerContext(viewedPuuid.value, riotIdToCopy.value);
     await leagueStore.loadCareerByPuuid(viewedPuuid.value);
@@ -420,6 +457,14 @@ async function backToSelf() {
   await router.push({ path: '/career' });
 }
 
+async function handleHistoryLinkClick() {
+  if (isWaitingForLeagueClient.value) {
+    return;
+  }
+
+  await router.push(historyLink.value);
+}
+
 async function copyRiotId() {
   try {
     await navigator.clipboard.writeText(riotIdToCopy.value);
@@ -445,6 +490,12 @@ watch(
     await refreshCareer();
   },
 );
+
+watch(isLeagueClientConnected, async (connected) => {
+  if (connected) {
+    await refreshCareer();
+  }
+});
 
 function formatRankName(queue: RankedQueueStatsDto | null) {
   if (!queue || queue.tier === 'UNRANKED') {

@@ -11,6 +11,7 @@ import {
   type LeagueClientStatusDto,
   type LeagueConnectionDiagnosticsDto,
   type LeagueClientEventDto,
+  type LeagueClientProcessEventDto,
   type LeagueDashboardSnapshotDto,
   type LiveGameInfoDto,
   type MatchHistoryDetailDto,
@@ -99,6 +100,9 @@ export interface LeagueDemaciaBridge {
   subscribeLeagueEvents: (
     handler: (event: LeagueClientEventDto) => void,
   ) => Promise<Result<{ unsubscribe: () => void }>>;
+  subscribeLeagueClientProcessEvents: (
+    handler: (event: LeagueClientProcessEventDto) => void,
+  ) => Promise<Result<{ unsubscribe: () => void }>>;
 }
 
 const api: LeagueDemaciaBridge = {
@@ -183,6 +187,37 @@ const api: LeagueDemaciaBridge = {
           void ipcRenderer.invoke(ipcChannels.leagueUnsubscribeEvents, {
             subscriptionId: result.data.subscriptionId,
           });
+        },
+      },
+    };
+  },
+  subscribeLeagueClientProcessEvents: async (handler) => {
+    const result = await ipcRenderer.invoke(
+      ipcChannels.leagueSubscribeClientProcessEvents,
+    ) as Result<{ subscriptionId: number }>;
+    if (!result.ok) {
+      return result;
+    }
+
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: LeagueClientProcessEventDto,
+    ) => {
+      handler(payload);
+    };
+    ipcRenderer.on(ipcChannels.leagueClientProcessEvent, listener);
+
+    return {
+      ok: true,
+      data: {
+        unsubscribe() {
+          ipcRenderer.off(ipcChannels.leagueClientProcessEvent, listener);
+          void ipcRenderer.invoke(
+            ipcChannels.leagueUnsubscribeClientProcessEvents,
+            {
+              subscriptionId: result.data.subscriptionId,
+            },
+          );
         },
       },
     };

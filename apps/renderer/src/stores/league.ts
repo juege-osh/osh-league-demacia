@@ -16,6 +16,7 @@ import type {
   ReadyCheckStateDto,
   Result,
 } from '@league-demacia/shared';
+import { ok } from '@league-demacia/shared';
 import { defineStore } from 'pinia';
 
 import { getBridge, type AutomationStatus } from '@/lib/bridge';
@@ -336,7 +337,7 @@ export const useLeagueStore = defineStore('league', {
       );
     },
     async loadLiveGameInfo() {
-      this.liveGameInfoResult = await safeBridgeCall(
+      const result = await safeBridgeCall(
         () =>
           callOptionalBridgeMethod<LiveGameInfoDto>(
             'getLiveGameInfo',
@@ -346,6 +347,7 @@ export const useLeagueStore = defineStore('league', {
         'LEAGUE_LIVE_GAME_INFO_FAILED',
         'Failed to load live game info.',
       );
+      this.liveGameInfoResult = mergeLiveGameInfoResult(this.liveGameInfoResult, result);
     },
     async loadOpggTierList(
       region: string,
@@ -491,4 +493,30 @@ export function mergeMatchHistoryResult(
       entries: [...entriesByMatchId.values()],
     },
   };
+}
+
+export function mergeLiveGameInfoResult(
+  previousResult: Result<LiveGameInfoDto> | null,
+  nextResult: Result<LiveGameInfoDto>,
+): Result<LiveGameInfoDto> {
+  if (!nextResult.ok || !previousResult?.ok) {
+    return nextResult;
+  }
+
+  if (nextResult.data.phase !== 'EndOfGame' || hasLiveGamePlayers(nextResult.data)) {
+    return nextResult;
+  }
+
+  if (!hasLiveGamePlayers(previousResult.data)) {
+    return nextResult;
+  }
+
+  return ok({
+    ...previousResult.data,
+    phase: nextResult.data.phase,
+  });
+}
+
+function hasLiveGamePlayers(liveGameInfo: LiveGameInfoDto) {
+  return liveGameInfo.teams.some((team) => team.players.length > 0);
 }

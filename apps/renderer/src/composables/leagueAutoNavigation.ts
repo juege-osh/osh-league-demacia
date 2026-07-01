@@ -17,6 +17,11 @@ export interface OpggNavigationDecision {
   position: string;
 }
 
+export interface CurrentChampionSelection {
+  championId: number;
+  selectedPosition?: string;
+}
+
 export function resolveCareerNavigation(
   status: LeagueClientStatusDto,
   currentSummoner: CurrentSummonerDto | null,
@@ -46,25 +51,41 @@ export function resolveOpggNavigation(
   }
 
   const player = findSelfPlayer(liveInfo, currentSummoner);
-  if (!player?.championId || player.championId <= 0) {
+  if (!player?.championLocked) {
+    return null;
+  }
+
+  const selection = resolveChampionSelection(player);
+  if (!selection) {
     return null;
   }
 
   const key = createChampionSelectionKey(
     liveInfo.phase,
-    player.championId,
-    player.selectedPosition,
+    selection.championId,
+    selection.selectedPosition,
   );
   if (visitedChampionKeys.has(key)) {
     return null;
   }
 
   return {
-    championId: player.championId,
+    championId: selection.championId,
     selectionKey: key,
     mode: resolveOpggMode(liveInfo.queueId, liveInfo.queueLabel),
-    position: resolveOpggPosition(player.selectedPosition),
+    position: resolveOpggPosition(selection.selectedPosition),
   };
+}
+
+export function resolveCurrentChampionSelection(
+  liveInfo: LiveGameInfoDto | null,
+  currentSummoner: CurrentSummonerDto | null,
+): CurrentChampionSelection | null {
+  if (!liveInfo || !currentSummoner) {
+    return null;
+  }
+
+  return resolveChampionSelection(findSelfPlayer(liveInfo, currentSummoner));
 }
 
 export function createChampionSelectionKey(
@@ -78,6 +99,19 @@ export function createChampionSelectionKey(
 function findSelfPlayer(liveInfo: LiveGameInfoDto, currentSummoner: CurrentSummonerDto) {
   const players = liveInfo.teams.flatMap((team) => team.players);
   return players.find((player) => isSelfPlayer(player, currentSummoner));
+}
+
+function resolveChampionSelection(
+  player: LiveGamePlayerDto | undefined,
+): CurrentChampionSelection | null {
+  if (!player?.championId || player.championId <= 0) {
+    return null;
+  }
+
+  return {
+    championId: player.championId,
+    selectedPosition: player.selectedPosition,
+  };
 }
 
 function isSelfPlayer(player: LiveGamePlayerDto, currentSummoner: CurrentSummonerDto) {

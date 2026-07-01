@@ -31,4 +31,9 @@ export const ipcChannels = {
   leagueSubscribeEvents: 'league:subscribeEvents',
   leagueUnsubscribeEvents: 'league:unsubscribeEvents',
   leagueEvent: 'league:event',
+  leagueSubscribeClientProcessEvents:
+    'league:subscribeClientProcessEvents',
+  leagueUnsubscribeClientProcessEvents:
+    'league:unsubscribeClientProcessEvents',
+  leagueClientProcessEvent: 'league:clientProcessEvent',
 } as const;

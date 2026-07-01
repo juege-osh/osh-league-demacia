@@ -1,9 +1,10 @@
 <template>
-  <div class="opgg-select">
+  <div :class="['opgg-select', { 'is-disabled': disabled }]">
     <button
       class="opgg-select__trigger"
       type="button"
-      @click="isOpen = !isOpen"
+      :disabled="disabled"
+      @click="toggleMenu"
     >
       <span class="opgg-select__icon">{{ selectedOption?.icon ?? '' }}</span>
       <span>{{ selectedOption?.label ?? '' }}</span>
@@ -32,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 export interface OpggSelectOption<T extends string = string> {
   value: T;
@@ -44,6 +45,7 @@ export interface OpggSelectOption<T extends string = string> {
 const props = defineProps<{
   modelValue: string;
   options: OpggSelectOption[];
+  disabled?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -55,7 +57,28 @@ const selectedOption = computed(
   () => props.options.find((option) => option.value === props.modelValue) ?? props.options[0],
 );
 
+watch(
+  () => props.disabled,
+  (disabled) => {
+    if (disabled) {
+      isOpen.value = false;
+    }
+  },
+);
+
+function toggleMenu() {
+  if (props.disabled) {
+    return;
+  }
+
+  isOpen.value = !isOpen.value;
+}
+
 function selectOption(value: string) {
+  if (props.disabled) {
+    return;
+  }
+
   emit('update:modelValue', value);
   isOpen.value = false;
 }

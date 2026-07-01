@@ -9,6 +9,9 @@
   "scripts": {
     "dev": "npm run dev -w apps/desktop",
     "build": "npm run build -w apps/desktop",
+    "pack": "npm run build && electron-builder --projectDir apps/desktop --dir",
+    "dist": "npm run pack && powershell -NoProfile -ExecutionPolicy Bypass -Command \"if (Test-Path 'apps/desktop/release/League-Demacia-0.1.0-win-x64.zip') { Remove-Item 'apps/desktop/release/League-Demacia-0.1.0-win-x64.zip' -Force }; Compress-Archive -Path 'apps/desktop/release/win-unpacked/*' -DestinationPath 'apps/desktop/release/League-Demacia-0.1.0-win-x64.zip' -Force\"",
+    "dist:installer": "npm run build && electron-builder --projectDir apps/desktop --win nsis --x64",
     "lint": "eslint .",
     "typecheck": "tsc -b --noEmit apps/desktop apps/renderer",
     "test": "vitest run"
@@ -16,7 +19,9 @@
   "devDependencies": {
     "@eslint/js": "^8.57.1",
     "@vitejs/plugin-vue": "^5.2.4",
+    "7zip-bin": "^5.2.0",
     "electron": "^35.7.5",
+    "electron-builder": "^24.13.3",
     "electron-vite": "^2.3.0",
     "eslint": "^8.57.1",
     "eslint-plugin-vue": "^9.33.0",

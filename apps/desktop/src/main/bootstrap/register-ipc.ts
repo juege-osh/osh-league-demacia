@@ -10,6 +10,14 @@ import type { LeagueClientEventSubscription } from '@league-demacia/lol-core';
 
 import type { createServiceContainer } from './service-container';
 
+type CloneableIpcValue =
+  | null
+  | boolean
+  | number
+  | string
+  | CloneableIpcValue[]
+  | { [key: string]: CloneableIpcValue };
+
 function normalizeError(error: unknown) {
   if (error instanceof Error) {
     return createAppError('IPC_HANDLER_ERROR', error.message, {
@@ -22,9 +30,9 @@ function normalizeError(error: unknown) {
 
 async function handleIpc<T>(operation: () => Promise<T> | T): Promise<Result<T>> {
   try {
-    return ok(await operation());
+    return toCloneableIpcValue(ok(await operation())) as Result<T>;
   } catch (error) {
-    return err(normalizeError(error));
+    return toCloneableIpcValue(err(normalizeError(error))) as Result<T>;
   }
 }
 
@@ -32,17 +40,82 @@ async function handleIpcResult<T>(
   operation: () => Promise<Result<T>> | Result<T>,
 ): Promise<Result<T>> {
   try {
-    return await operation();
+    return toCloneableIpcValue(await operation()) as Result<T>;
   } catch (error) {
-    return err(normalizeError(error));
+    return toCloneableIpcValue(err(normalizeError(error))) as Result<T>;
   }
+}
+
+export function toCloneableIpcValue(
+  value: unknown,
+  seen = new WeakSet<object>(),
+): CloneableIpcValue {
+  if (value === null) {
+    return null;
+  }
+
+  if (
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean'
+  ) {
+    return value;
+  }
+
+  if (typeof value === 'bigint') {
+    return value.toString();
+  }
+
+  if (value instanceof Error) {
+    return toCloneableIpcValue(
+      {
+        name: value.name,
+        message: value.message,
+        stack: value.stack,
+      },
+      seen,
+    );
+  }
+
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+
+  if (typeof value !== 'object') {
+    return null;
+  }
+
+  if (seen.has(value)) {
+    return '[Circular]';
+  }
+  seen.add(value);
+
+  if (Array.isArray(value)) {
+    const output = value.map((item) => toCloneableIpcValue(item, seen));
+    seen.delete(value);
+    return output;
+  }
+
+  const output: Record<string, CloneableIpcValue> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (typeof item === 'function' || typeof item === 'symbol' || item === undefined) {
+      continue;
+    }
+
+    output[key] = toCloneableIpcValue(item, seen);
+  }
+
+  seen.delete(value);
+  return output;
 }
 
 export function registerIpcHandlers(
   container: ReturnType<typeof createServiceContainer>,
 ) {
   const eventSubscriptions = new Map<number, LeagueClientEventSubscription>();
+  const processEventSubscriptions = new Map<number, { unsubscribe: () => void }>();
   let nextEventSubscriptionId = 1;
+  let nextProcessEventSubscriptionId = 1;
 
   ipcMain.handle(ipcChannels.appGetInfo, () =>
     handleIpc(() => container.appInfo),
@@ -259,6 +332,39 @@ export function registerIpcHandlers(
       handleIpc(() => {
         eventSubscriptions.get(payload.subscriptionId)?.unsubscribe();
         eventSubscriptions.delete(payload.subscriptionId);
+        return { unsubscribed: true };
+      }),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueSubscribeClientProcessEvents,
+    (event) =>
+      handleIpc(() => {
+        const subscription =
+          container.leagueClientProcessListener.onEvent((processEvent) => {
+            if (!event.sender.isDestroyed()) {
+              event.sender.send(
+                ipcChannels.leagueClientProcessEvent,
+                processEvent,
+              );
+            }
+          });
+        const subscriptionId = nextProcessEventSubscriptionId;
+        nextProcessEventSubscriptionId += 1;
+        processEventSubscriptions.set(subscriptionId, subscription);
+        event.sender.once('destroyed', () => {
+          processEventSubscriptions.get(subscriptionId)?.unsubscribe();
+          processEventSubscriptions.delete(subscriptionId);
+        });
+
+        return { subscriptionId };
+      }),
+  );
+  ipcMain.handle(
+    ipcChannels.leagueUnsubscribeClientProcessEvents,
+    (_event, payload: { subscriptionId: number }) =>
+      handleIpc(() => {
+        processEventSubscriptions.get(payload.subscriptionId)?.unsubscribe();
+        processEventSubscriptions.delete(payload.subscriptionId);
         return { unsubscribed: true };
       }),
   );
