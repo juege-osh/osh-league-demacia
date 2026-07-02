@@ -344,7 +344,7 @@ npm run test
 如果这个项目对你有帮助，欢迎请我喝杯咖啡。
 
 ### 微信
-![微信收款码](./docs/donate/wechat.png)
+![微信收款码](./assets/donate/wechat.png)
 
 ### 支付宝
-![支付宝收款码](./docs/donate/alipay.jpg)
+![支付宝收款码](./assets/donate/alipay.jpg)
