@@ -62,6 +62,7 @@ type NavIcon =
   | 'history'
   | 'match'
   | 'opgg'
+  | 'hextech'
   | 'tools';
 
 interface NavItem {
@@ -78,6 +79,7 @@ const navItems: NavItem[] = [
   { to: '/match', label: '战绩', icon: 'history' },
   { to: '/live-game', label: '对局信息', icon: 'match' },
   { to: '/opgg', label: 'OP.GG', icon: 'opgg' },
+  { to: '/hextech-augments', label: '海克斯大乱斗', icon: 'hextech' },
   { to: '/tools', label: '其他功能', icon: 'tools' },
 ];
 

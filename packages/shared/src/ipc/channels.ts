@@ -5,23 +5,31 @@ export const ipcChannels = {
   leagueGetClientStatus: 'league:getClientStatus',
   leagueGetDashboardSnapshot: 'league:getDashboardSnapshot',
   leagueGetCurrentSummoner: 'league:getCurrentSummoner',
+  leagueGetProfileCustomization: 'league:getProfileCustomization',
+  leagueUpdateProfileCustomization: 'league:updateProfileCustomization',
+  leagueClearProfileChallengeTokens: 'league:clearProfileChallengeTokens',
+  leagueClearProfileBorder: 'league:clearProfileBorder',
+  leagueGetChampionCatalog: 'league:getChampionCatalog',
+  leagueGetAramMayhemAugmentCatalog: 'league:getAramMayhemAugmentCatalog',
   leagueGetSummonerByPuuid: 'league:getSummonerByPuuid',
   leagueGetCurrentSummonerRankedStats: 'league:getCurrentSummonerRankedStats',
   leagueGetRankedStatsByPuuid: 'league:getRankedStatsByPuuid',
   leagueGetGameflowPhase: 'league:getGameflowPhase',
+  leagueCreatePracticeLobby: 'league:createPracticeLobby',
+  leagueSpectateSummoner: 'league:spectateSummoner',
+  leagueRestartClient: 'league:restartClient',
+  leagueGetGameSettingsLockStatus: 'league:getGameSettingsLockStatus',
+  leagueSetGameSettingsLocked: 'league:setGameSettingsLocked',
+  leagueRepairClientWindow: 'league:repairClientWindow',
   leagueGetLiveGameInfo: 'league:getLiveGameInfo',
   leagueGetReadyCheckState: 'league:getReadyCheckState',
   leagueAcceptReadyCheck: 'league:acceptReadyCheck',
   leagueGetAutomationStatus: 'league:getAutomationStatus',
   leagueSetAutoAcceptEnabled: 'league:setAutoAcceptEnabled',
-  leagueUpdateChampionSelectAutomation:
-    'league:updateChampionSelectAutomation',
-  leagueGetCurrentSummonerMatchHistory:
-    'league:getCurrentSummonerMatchHistory',
-  leagueGetSummonerMatchHistoryByPuuid:
-    'league:getSummonerMatchHistoryByPuuid',
-  leagueGetMatchHistoryDetailById:
-    'league:getMatchHistoryDetailById',
+  leagueUpdateChampionSelectAutomation: 'league:updateChampionSelectAutomation',
+  leagueGetCurrentSummonerMatchHistory: 'league:getCurrentSummonerMatchHistory',
+  leagueGetSummonerMatchHistoryByPuuid: 'league:getSummonerMatchHistoryByPuuid',
+  leagueGetMatchHistoryDetailById: 'league:getMatchHistoryDetailById',
   leagueGetSummonerMatchHistoryByRiotId:
     'league:getSummonerMatchHistoryByRiotId',
   leagueGetOpggChampionTierList: 'league:getOpggChampionTierList',
@@ -31,9 +39,7 @@ export const ipcChannels = {
   leagueSubscribeEvents: 'league:subscribeEvents',
   leagueUnsubscribeEvents: 'league:unsubscribeEvents',
   leagueEvent: 'league:event',
-  leagueSubscribeClientProcessEvents:
-    'league:subscribeClientProcessEvents',
-  leagueUnsubscribeClientProcessEvents:
-    'league:unsubscribeClientProcessEvents',
+  leagueSubscribeClientProcessEvents: 'league:subscribeClientProcessEvents',
+  leagueUnsubscribeClientProcessEvents: 'league:unsubscribeClientProcessEvents',
   leagueClientProcessEvent: 'league:clientProcessEvent',
 } as const;

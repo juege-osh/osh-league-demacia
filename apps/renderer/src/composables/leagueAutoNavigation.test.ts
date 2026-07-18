@@ -10,6 +10,7 @@ import {
   resolveCareerNavigation,
   resolveCurrentChampionSelection,
   resolveOpggNavigation,
+  resolveOpggPosition,
 } from './leagueAutoNavigation';
 
 const connectedStatus: LeagueClientStatusDto = {
@@ -29,13 +30,19 @@ const currentSummoner: CurrentSummonerDto = {
 
 describe('league auto navigation rules', () => {
   it('requests a career navigation once the current account is connected', () => {
-    expect(resolveCareerNavigation(connectedStatus, currentSummoner, new Set())).toEqual({
+    expect(
+      resolveCareerNavigation(connectedStatus, currentSummoner, new Set()),
+    ).toEqual({
       puuid: 'self-puuid',
       riotId: 'Spys#12270',
     });
 
     expect(
-      resolveCareerNavigation(connectedStatus, currentSummoner, new Set(['self-puuid'])),
+      resolveCareerNavigation(
+        connectedStatus,
+        currentSummoner,
+        new Set(['self-puuid']),
+      ),
     ).toBeNull();
   });
 
@@ -74,12 +81,14 @@ describe('league auto navigation rules', () => {
       ],
     };
 
-    expect(resolveOpggNavigation(liveInfo, currentSummoner, new Set())).toEqual({
-      championId: 103,
-      selectionKey: 'ChampSelect:103:中路',
-      mode: 'ranked',
-      position: 'mid',
-    });
+    expect(resolveOpggNavigation(liveInfo, currentSummoner, new Set())).toEqual(
+      {
+        championId: 103,
+        selectionKey: 'ChampSelect:103:中路',
+        mode: 'ranked',
+        position: 'mid',
+      },
+    );
 
     expect(
       resolveOpggNavigation(
@@ -120,7 +129,9 @@ describe('league auto navigation rules', () => {
       ],
     };
 
-    expect(resolveOpggNavigation(liveInfo, currentSummoner, new Set())).toBeNull();
+    expect(
+      resolveOpggNavigation(liveInfo, currentSummoner, new Set()),
+    ).toBeNull();
   });
 
   it('does not request OPGG detail navigation before self pick action is completed', () => {
@@ -157,7 +168,15 @@ describe('league auto navigation rules', () => {
       ],
     };
 
-    expect(resolveOpggNavigation(liveInfo, currentSummoner, new Set())).toBeNull();
+    expect(
+      resolveOpggNavigation(liveInfo, currentSummoner, new Set()),
+    ).toBeNull();
+  });
+
+  it('maps the current client position to the OP.GG position value', () => {
+    expect(resolveOpggPosition('打野')).toBe('jungle');
+    expect(resolveOpggPosition('middle')).toBe('mid');
+    expect(resolveOpggPosition('辅助')).toBe('support');
   });
 
   it('resolves the current selected champion without visited navigation state', () => {

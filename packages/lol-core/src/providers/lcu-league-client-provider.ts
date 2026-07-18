@@ -1,20 +1,33 @@
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { access, chmod, stat } from 'node:fs/promises';
 import { request as httpsRequest } from 'node:https';
+import { dirname, join } from 'node:path';
 import { connect as connectTls } from 'node:tls';
 import {
   createAppError,
+  type ClientToolActionResultDto,
   err,
   type ChampionSelectAutomationResultDto,
+  type ChampionSelectBanPreferences,
+  type ChampionSelectHoverPreferences,
+  type ChampionSelectPosition,
   type LeagueClientEventDto,
+  type GameSettingsLockStatusDto,
+  type LeagueChampionOptionDto,
   type LiveGameInfoDto,
+  type LeagueProfileCustomizationDto,
+  type LeagueProfileCustomizationPatchDto,
   type LiveGamePlayerDto,
   type MatchHistoryDetailPlayerDto,
   type MatchHistoryDetailTeamDto,
   type MatchHistoryEntryDto,
   type MatchHistoryPageRequestDto,
   type ApplyRunePageRequestDto,
+  type AramMayhemAugmentDto,
   type OpggBuildIconDto,
+  type OpggChampionBuildChoiceDto,
+  type OpggChampionAugmentDto,
   type OpggChampionBuildDto,
   type OpggChampionCounterDto,
   type OpggChampionTierEntryDto,
@@ -38,6 +51,18 @@ interface CurrentSummonerPayload {
   summonerLevel: number;
   xpSinceLastLevel?: number;
   xpUntilNextLevel?: number;
+}
+
+interface ChatUserPayload {
+  availability?: string;
+  statusMessage?: string;
+  lol?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+interface SummonerProfilePayload {
+  backgroundSkinId?: number;
+  [key: string]: unknown;
 }
 
 interface ReadyCheckPayload {
@@ -232,7 +257,12 @@ interface ChampSelectSessionPayload {
   localPlayerCellId?: number;
   myTeam?: LiveGameParticipantPayload[];
   positionSwaps?: ChampSelectTradePayload[];
+  timer?: ChampSelectTimerPayload;
   trades?: ChampSelectTradePayload[];
+}
+
+interface ChampSelectTimerPayload {
+  adjustedTimeLeftInPhase?: number;
 }
 
 interface ChampSelectActionPayload {
@@ -297,12 +327,34 @@ interface OpggAssetCatalog {
   runes: Map<number, OpggAssetMetadata>;
 }
 
+interface AramAugmentLocaleEntry {
+  id?: number;
+  augmentNameId?: string;
+  nameTRA?: string;
+  augmentSmallIconPath?: string;
+  rarity?: string;
+}
+
+interface CommunityDragonStringTablePayload {
+  entries?: Record<string, string>;
+}
+
+interface AramAugmentLocalization {
+  names: Map<number, string>;
+  strings: Record<string, string>;
+}
+
 const dataDragonVersion = '15.12.1';
 const communityDragonBase =
   'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default';
 const communityDragonZhCnBase =
   'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/zh_cn';
+const communityDragonZhCnStringTableUrl =
+  'https://raw.communitydragon.org/latest/game/zh_cn/data/menu/en_us/lol.stringtable.json';
+const leagueAssetProtocolBase = 'league-asset://lcu';
+const leagueAvatarProtocolBase = 'league-avatar://local';
 const opggApiBase = 'https://lol-api-champion.op.gg';
+const opggWebsiteBase = 'https://op.gg';
 const opggCounterHydrationLimit = 40;
 const opggCounterHydrationConcurrency = 4;
 const opggCounterRequestTimeoutMs = 2500;
@@ -328,7 +380,14 @@ const championIdMap: Record<number, string> = {
   238: 'Zed',
 };
 
-const assetCatalogPromiseByRequest = new WeakMap<LcuRequest, Promise<AssetCatalog>>();
+const assetCatalogPromiseByRequest = new WeakMap<
+  LcuRequest,
+  Promise<AssetCatalog>
+>();
+let aramAugmentLocalizationPromise: Promise<AramAugmentLocalization> | null =
+  null;
+let aramMayhemAugmentCatalogPromise: Promise<AramMayhemAugmentDto[]> | null =
+  null;
 let remoteOpggAssetCatalogPromise: Promise<OpggAssetCatalog> | null = null;
 const assetDataUrlCache = new Map<string, Promise<string>>();
 const opggCounterCache = new Map<string, Promise<OpggChampionCounterDto[]>>();
@@ -366,6 +425,7 @@ export function createLcuLeagueClientProvider(
   options: LcuLeagueClientProviderOptions = {},
 ): LeagueClientProvider {
   const connectWebSocket = options.connectWebSocket ?? connectLcuWebSocket;
+  const banActionSeenAt = new Map<number, number>();
 
   return {
     async getClientStatus() {
@@ -448,6 +508,35 @@ export function createLcuLeagueClientProvider(
       }
     },
 
+    async getProfileCustomization() {
+      return getProfileCustomization(lockfileReader, request);
+    },
+
+    async updateProfileCustomization(patch) {
+      return updateProfileCustomization(lockfileReader, request, patch);
+    },
+
+    async clearProfileChallengeTokens() {
+      return runLcuClientAction(
+        lockfileReader,
+        request,
+        '/lol-challenges/v1/update-player-preferences',
+        'LEAGUE_PROFILE_CHALLENGE_CLEAR_FAILED',
+        { challengeIds: [] },
+      );
+    },
+
+    async clearProfileBorder() {
+      return runLcuClientAction(
+        lockfileReader,
+        request,
+        '/lol-banners/v1/current-summoner/flags/equipped',
+        'LEAGUE_PROFILE_BORDER_CLEAR_FAILED',
+        [],
+        'PUT',
+      );
+    },
+
     async getSummonerByPuuid(puuid: string) {
       const lockfile = await lockfileReader.read();
       if (!lockfile.ok) {
@@ -516,8 +605,14 @@ export function createLcuLeagueClientProvider(
         }
 
         return ok({
-          soloDuo: mapRankedQueue(payload.queueMap?.RANKED_SOLO_5x5, 'RANKED_SOLO_5x5'),
-          flex: mapRankedQueue(payload.queueMap?.RANKED_FLEX_SR, 'RANKED_FLEX_SR'),
+          soloDuo: mapRankedQueue(
+            payload.queueMap?.RANKED_SOLO_5x5,
+            'RANKED_SOLO_5x5',
+          ),
+          flex: mapRankedQueue(
+            payload.queueMap?.RANKED_FLEX_SR,
+            'RANKED_FLEX_SR',
+          ),
           tft: mapRankedQueue(payload.queueMap?.RANKED_TFT, 'RANKED_TFT'),
         });
       } catch (error) {
@@ -565,6 +660,178 @@ export function createLcuLeagueClientProvider(
       }
     },
 
+    async reconnectGame() {
+      return runLcuClientAction(
+        lockfileReader,
+        request,
+        '/lol-gameflow/v1/reconnect',
+        'LEAGUE_RECONNECT_FAILED',
+      );
+    },
+
+    async createPracticeLobby(lobbyName, password) {
+      const name = lobbyName.trim();
+      if (!name) {
+        return err(
+          createAppError(
+            'LEAGUE_PRACTICE_LOBBY_NAME_INVALID',
+            '练习房名称不能为空。',
+          ),
+        );
+      }
+
+      return runLcuClientAction(
+        lockfileReader,
+        request,
+        '/lol-lobby/v2/lobby',
+        'LEAGUE_PRACTICE_LOBBY_CREATE_FAILED',
+        {
+          customGameLobby: {
+            configuration: {
+              gameMode: 'PRACTICETOOL',
+              gameMutator: '',
+              gameServerRegion: '',
+              mapId: 11,
+              mutators: { id: 1 },
+              spectatorPolicy: 'AllAllowed',
+              teamSize: 5,
+            },
+            lobbyName: name,
+            lobbyPassword: password?.trim() ?? '',
+          },
+          isCustom: true,
+        },
+      );
+    },
+
+    async spectateSummoner(name) {
+      const summonerName = name.trim();
+      if (!summonerName) {
+        return err(
+          createAppError(
+            'LEAGUE_SPECTATE_SUMMONER_INVALID',
+            '请输入要观战的召唤师名称。',
+          ),
+        );
+      }
+
+      const lockfile = await lockfileReader.read();
+      if (!lockfile.ok) {
+        return err(lockfile.error);
+      }
+
+      try {
+        const candidates = await request<unknown[]>(
+          lockfile.data,
+          '/lol-summoner/v1/summoners',
+          'GET',
+          { name: summonerName },
+        );
+        const puuid = Array.isArray(candidates)
+          ? (candidates[0] as Record<string, unknown> | undefined)?.puuid
+          : undefined;
+        if (typeof puuid !== 'string') {
+          return err(
+            createAppError(
+              'LEAGUE_SPECTATE_SUMMONER_NOT_FOUND',
+              '未找到该召唤师，请确认名称和当前大区。',
+              { summonerName },
+            ),
+          );
+        }
+
+        await request<unknown>(
+          lockfile.data,
+          '/lol-spectator/v1/spectate/launch',
+          'POST',
+          undefined,
+          {
+            allowObserveMode: 'ALL',
+            dropInSpectateGameId: summonerName,
+            gameQueueType: '',
+            puuid,
+          },
+        );
+        return ok({ completed: true } satisfies ClientToolActionResultDto);
+      } catch (error) {
+        return err(
+          createAppError(
+            'LEAGUE_SPECTATE_LAUNCH_FAILED',
+            '无法发起观战。目标可能不在游戏中或不允许观战。',
+            toErrorDetails(error),
+          ),
+        );
+      }
+    },
+
+    async restartLeagueClient() {
+      return runLcuClientAction(
+        lockfileReader,
+        request,
+        '/riotclient/kill-and-restart-ux',
+        'LEAGUE_CLIENT_RESTART_FAILED',
+      );
+    },
+
+    async getGameSettingsLockStatus() {
+      const lockfile = await lockfileReader.read();
+      if (!lockfile.ok) {
+        return err(lockfile.error);
+      }
+
+      return ok(await getGameSettingsLockStatus(lockfile.data));
+    },
+
+    async setGameSettingsLocked(locked) {
+      const lockfile = await lockfileReader.read();
+      if (!lockfile.ok) {
+        return err(lockfile.error);
+      }
+
+      try {
+        const settingsPath = await resolvePersistedSettingsPath(lockfile.data);
+        if (!settingsPath) {
+          return ok({ available: false, locked: false });
+        }
+
+        await chmod(settingsPath, locked ? 0o444 : 0o666);
+        return ok(await getGameSettingsLockStatus(lockfile.data));
+      } catch (error) {
+        return err(
+          createAppError(
+            'LEAGUE_GAME_SETTINGS_LOCK_FAILED',
+            '无法修改游戏设置文件权限。请确认游戏目录可访问。',
+            toErrorDetails(error),
+          ),
+        );
+      }
+    },
+
+    async repairLeagueClientWindow() {
+      const lockfile = await lockfileReader.read();
+      if (!lockfile.ok) {
+        return err(lockfile.error);
+      }
+
+      try {
+        const zoom = await request<unknown>(
+          lockfile.data,
+          '/riotclient/zoom-scale',
+        );
+        const normalizedZoom = typeof zoom === 'number' && zoom > 0 ? zoom : 1;
+        await repairLeagueClientWindow(normalizedZoom);
+        return ok({ completed: true } satisfies ClientToolActionResultDto);
+      } catch (error) {
+        return err(
+          createAppError(
+            'LEAGUE_CLIENT_WINDOW_REPAIR_FAILED',
+            '无法修复客户端窗口。请尝试以管理员身份运行应用。',
+            toErrorDetails(error),
+          ),
+        );
+      }
+    },
+
     async getLiveGameInfo() {
       const lockfile = await lockfileReader.read();
       if (!lockfile.ok) {
@@ -572,14 +839,16 @@ export function createLcuLeagueClientProvider(
       }
 
       try {
-        const [phasePayload, currentSummoner, assetCatalog] = await Promise.all([
-          request<unknown>(lockfile.data, '/lol-gameflow/v1/gameflow-phase'),
-          request<CurrentSummonerPayload | null>(
-            lockfile.data,
-            '/lol-summoner/v1/current-summoner',
-          ),
-          loadAssetCatalogSafely(lockfile.data, request),
-        ]);
+        const [phasePayload, currentSummoner, assetCatalog] = await Promise.all(
+          [
+            request<unknown>(lockfile.data, '/lol-gameflow/v1/gameflow-phase'),
+            request<CurrentSummonerPayload | null>(
+              lockfile.data,
+              '/lol-summoner/v1/current-summoner',
+            ),
+            loadAssetCatalogSafely(lockfile.data, request),
+          ],
+        );
 
         const phase = typeof phasePayload === 'string' ? phasePayload : 'None';
         const currentSummonerId = currentSummoner?.summonerId;
@@ -630,7 +899,11 @@ export function createLcuLeagueClientProvider(
           } satisfies LiveGameInfoDto);
         }
 
-        if (['GameStart', 'InProgress', 'Reconnect', 'WaitingForStats'].includes(phase)) {
+        if (
+          ['GameStart', 'InProgress', 'Reconnect', 'WaitingForStats'].includes(
+            phase,
+          )
+        ) {
           const gameflow = await request<GameflowSessionPayload>(
             lockfile.data,
             '/lol-gameflow/v1/session',
@@ -778,7 +1051,56 @@ export function createLcuLeagueClientProvider(
       }
     },
 
-    async acceptChampionSelectTradeRequests() {
+    async getChampionCatalog() {
+      const lockfile = await lockfileReader.read();
+      if (!lockfile.ok) {
+        return err(lockfile.error);
+      }
+
+      try {
+        const catalog = await loadAssetCatalog(lockfile.data, request);
+        const champions: LeagueChampionOptionDto[] = [
+          ...catalog.champions.entries(),
+        ]
+          .filter(([championId]) => championId > 0)
+          .map(([championId, champion]) => ({
+            championId,
+            name: champion.name ?? champion.alias ?? `Champion ${championId}`,
+            iconUrl: champion.squarePortraitPath,
+          }))
+          .sort((left, right) => left.name.localeCompare(right.name, 'zh-CN'));
+        return ok(champions);
+      } catch (error) {
+        return err(
+          createAppError(
+            'LEAGUE_CHAMPION_CATALOG_REQUEST_FAILED',
+            'Failed to load the champion catalog from League Client.',
+            toErrorDetails(error),
+          ),
+        );
+      }
+    },
+
+    /**
+     * Uses CommunityDragon only. The LCU lockfile and client connection are not
+     * touched, so the catalog remains available while League is closed.
+     */
+    async getAramMayhemAugmentCatalog() {
+      try {
+        return ok(await loadAramMayhemAugmentCatalog());
+      } catch (error) {
+        return err(
+          createAppError(
+            'ARAM_MAYHEM_AUGMENT_CATALOG_REQUEST_FAILED',
+            'Failed to load the ARAM: Mayhem augment catalog.',
+            toErrorDetails(error),
+            true,
+          ),
+        );
+      }
+    },
+
+    async acceptChampionSelectTradeRequests(options) {
       const lockfile = await lockfileReader.read();
       if (!lockfile.ok) {
         return err(lockfile.error);
@@ -789,12 +1111,16 @@ export function createLcuLeagueClientProvider(
           lockfile.data,
           '/lol-champ-select/v1/session',
         );
-        const pendingTrades = getPendingChampSelectTrades(session.trades);
-        const pendingPositionSwaps = getPendingChampSelectTrades(session.positionSwaps);
+        const pendingTrades = options.acceptChampionTrades
+          ? getPendingChampSelectTrades(session.trades)
+          : [];
+        const pendingPositionSwaps = options.acceptPositionSwaps
+          ? getPendingChampSelectTrades(session.positionSwaps)
+          : [];
         let completed = 0;
 
-        // LCU separates champion trades and position swaps. The UI exposes one
-        // switch because both are exchange requests during champion select.
+        // LCU separates champion trades and position swaps, so each toggle can
+        // opt into only the request type the player explicitly allows.
         for (const trade of pendingTrades) {
           await request<unknown>(
             lockfile.data,
@@ -838,6 +1164,30 @@ export function createLcuLeagueClientProvider(
       );
     },
 
+    async hoverPreferredChampion(preferences, lockAtTimerEnd) {
+      return hoverPreferredChampion(
+        lockfileReader,
+        request,
+        preferences,
+        lockAtTimerEnd,
+      );
+    },
+
+    async banPreferredChampion(
+      preferences,
+      delaySeconds,
+      skipWhenTeammatePreselected,
+    ) {
+      return banPreferredChampion(
+        lockfileReader,
+        request,
+        preferences,
+        delaySeconds,
+        skipWhenTeammatePreselected,
+        banActionSeenAt,
+      );
+    },
+
     async banChampion(championId: number) {
       return setChampionSelectAction(
         lockfileReader,
@@ -848,14 +1198,20 @@ export function createLcuLeagueClientProvider(
       );
     },
 
-    async getMatchHistoryByPuuid(puuid: string, page?: MatchHistoryPageRequestDto) {
+    async getMatchHistoryByPuuid(
+      puuid: string,
+      page?: MatchHistoryPageRequestDto,
+    ) {
       const lockfile = await lockfileReader.read();
       if (!lockfile.ok) {
         return err(lockfile.error);
       }
 
       try {
-        const assetCatalog = await loadAssetCatalogSafely(lockfile.data, request);
+        const assetCatalog = await loadAssetCatalogSafely(
+          lockfile.data,
+          request,
+        );
         const pageWindow = resolveMatchHistoryPageWindow(page);
         const payload = await request<unknown>(
           lockfile.data,
@@ -913,7 +1269,10 @@ export function createLcuLeagueClientProvider(
       }
 
       try {
-        const assetCatalog = await loadAssetCatalogSafely(lockfile.data, request);
+        const assetCatalog = await loadAssetCatalogSafely(
+          lockfile.data,
+          request,
+        );
         const responsePayload = await request<MatchHistoryDetailPayload>(
           lockfile.data,
           `/lol-match-history/v1/games/${matchId}`,
@@ -997,7 +1356,9 @@ export function createLcuLeagueClientProvider(
         return ok({
           displayName: first.displayName,
           gameName:
-            typeof first.gameName === 'string' ? first.gameName : first.displayName,
+            typeof first.gameName === 'string'
+              ? first.gameName
+              : first.displayName,
           tagLine: typeof first.tagLine === 'string' ? first.tagLine : '',
           puuid: first.puuid,
         });
@@ -1069,7 +1430,9 @@ export function createLcuLeagueClientProvider(
           : null;
         const apiMode = normalizeOpggMode(mode);
         const apiPosition = normalizeOpggPosition(position);
-        const url = new URL(`${opggApiBase}/api/${region}/champions/${apiMode}`);
+        const url = new URL(
+          `${opggApiBase}/api/${region}/champions/${apiMode}`,
+        );
         url.searchParams.set('tier', tier);
         url.searchParams.set('position', apiPosition);
         const payload = await requestExternalJsonWithRetry<unknown>(url, 2);
@@ -1083,14 +1446,16 @@ export function createLcuLeagueClientProvider(
         );
 
         return ok({
-          version: getNestedString(payload, ['meta', 'version']) ?? dataDragonVersion,
+          version:
+            getNestedString(payload, ['meta', 'version']) ?? dataDragonVersion,
           entries,
         });
       } catch (error) {
         const lockfile = await lockfileReader.read();
-        const assetCatalog = lockfile && lockfile.ok
-          ? await loadAssetCatalogSafely(lockfile.data, request)
-          : null;
+        const assetCatalog =
+          lockfile && lockfile.ok
+            ? await loadAssetCatalogSafely(lockfile.data, request)
+            : null;
         const fallbackEntries = await loadCommunityDragonChampionTierFallback(
           position,
           assetCatalog,
@@ -1118,6 +1483,11 @@ export function createLcuLeagueClientProvider(
         const assetCatalog = lockfile.ok
           ? await loadAssetCatalogSafely(lockfile.data, request)
           : null;
+        if (mode === 'hextech_aram') {
+          return ok(
+            await loadAramMayhemChampionBuild(championId, assetCatalog),
+          );
+        }
         const apiMode = normalizeOpggMode(mode);
         const apiPosition = normalizeOpggPosition(position);
         const path =
@@ -1129,7 +1499,13 @@ export function createLcuLeagueClientProvider(
         const payload = await requestExternalJson<unknown>(url);
 
         return ok(
-          await mapOpggBuildPayload(payload, apiMode, apiPosition, championId, assetCatalog),
+          await mapOpggBuildPayload(
+            payload,
+            apiMode,
+            apiPosition,
+            championId,
+            assetCatalog,
+          ),
         );
       } catch (error) {
         return err(
@@ -1272,7 +1648,11 @@ async function connectLcuWebSocket(
 
         const headerText = buffer.subarray(0, separatorIndex).toString('utf8');
         if (!headerText.includes(' 101 ')) {
-          reject(new Error(`LCU WebSocket handshake failed: ${headerText.split('\r\n')[0]}`));
+          reject(
+            new Error(
+              `LCU WebSocket handshake failed: ${headerText.split('\r\n')[0]}`,
+            ),
+          );
           socket.destroy();
           return;
         }
@@ -1312,7 +1692,11 @@ function encodeWebSocketTextFrame(payload: string): Buffer {
   if (payloadBuffer.length < 126) {
     header.push(0x80 | payloadBuffer.length);
   } else if (payloadBuffer.length <= 0xffff) {
-    header.push(0x80 | 126, (payloadBuffer.length >> 8) & 0xff, payloadBuffer.length & 0xff);
+    header.push(
+      0x80 | 126,
+      (payloadBuffer.length >> 8) & 0xff,
+      payloadBuffer.length & 0xff,
+    );
   } else {
     header.push(0x80 | 127, 0, 0, 0, 0);
     const lengthBuffer = Buffer.alloc(4);
@@ -1366,8 +1750,13 @@ function decodeAvailableWebSocketTextFrames(buffer: Buffer): {
 
     let payload = buffer.subarray(offset + headerLength + maskLength, frameEnd);
     if (masked) {
-      const mask = buffer.subarray(offset + headerLength, offset + headerLength + maskLength);
-      payload = Buffer.from(payload.map((value, index) => value ^ mask[index % 4]));
+      const mask = buffer.subarray(
+        offset + headerLength,
+        offset + headerLength + maskLength,
+      );
+      payload = Buffer.from(
+        payload.map((value, index) => value ^ mask[index % 4]),
+      );
     }
 
     const opcode = firstByte & 0x0f;
@@ -1395,7 +1784,8 @@ async function mapLcuWebSocketMessageToEvent(
 
   const payload = toRecord(parsed[2]);
   const uri = typeof payload.uri === 'string' ? payload.uri : '';
-  const eventType = typeof payload.eventType === 'string' ? payload.eventType : '';
+  const eventType =
+    typeof payload.eventType === 'string' ? payload.eventType : '';
   if (eventType && eventType !== 'Update') {
     return null;
   }
@@ -1426,8 +1816,13 @@ async function loadChampSelectLiveGameInfo(
   request: LcuRequest,
 ): Promise<LiveGameInfoDto> {
   const [champSelect, gameflow, assetCatalog] = await Promise.all([
-    request<ChampSelectSessionPayload>(lockfile, '/lol-champ-select/v1/session'),
-    request<GameflowSessionPayload>(lockfile, '/lol-gameflow/v1/session').catch(() => null),
+    request<ChampSelectSessionPayload>(
+      lockfile,
+      '/lol-champ-select/v1/session',
+    ),
+    request<GameflowSessionPayload>(lockfile, '/lol-gameflow/v1/session').catch(
+      () => null,
+    ),
     loadAssetCatalogSafely(lockfile, request),
   ]);
   const queueId = gameflow?.gameData?.queue?.id;
@@ -1472,9 +1867,7 @@ async function requestLcu<T>(
   body?: unknown,
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const search = params
-      ? `?${new URLSearchParams(params).toString()}`
-      : '';
+    const search = params ? `?${new URLSearchParams(params).toString()}` : '';
     const requestBody = body === undefined ? undefined : JSON.stringify(body);
     const req = httpsRequest(
       {
@@ -1524,8 +1917,8 @@ async function requestLcu<T>(
           }
 
           const contentType = Array.isArray(response.headers['content-type'])
-            ? response.headers['content-type'][0] ?? ''
-            : response.headers['content-type'] ?? '';
+            ? (response.headers['content-type'][0] ?? '')
+            : (response.headers['content-type'] ?? '');
 
           try {
             if (contentType.includes('application/json')) {
@@ -1586,7 +1979,9 @@ function toLcuRunePagePayload(request: ApplyRunePageRequestDto) {
   };
 }
 
-function toLcuRunePageCreatePayload(payload: ReturnType<typeof toLcuRunePagePayload>) {
+function toLcuRunePageCreatePayload(
+  payload: ReturnType<typeof toLcuRunePagePayload>,
+) {
   return {
     ...payload,
     isRecommendationOverride: false,
@@ -1606,7 +2001,9 @@ function toLcuRunePageUpdatePayload(
   };
 }
 
-function isCurrentSummonerPayload(value: unknown): value is CurrentSummonerPayload {
+function isCurrentSummonerPayload(
+  value: unknown,
+): value is CurrentSummonerPayload {
   if (!value || typeof value !== 'object') {
     return false;
   }
@@ -1634,7 +2031,9 @@ function isReadyCheckPayload(value: unknown): value is ReadyCheckPayload {
   );
 }
 
-function isMatchHistoryPayload(value: unknown): value is MatchHistoryEnvelopePayload {
+function isMatchHistoryPayload(
+  value: unknown,
+): value is MatchHistoryEnvelopePayload {
   if (!value || typeof value !== 'object') {
     return false;
   }
@@ -1696,6 +2095,16 @@ async function setChampionSelectAction(
       } satisfies ChampionSelectAutomationResultDto);
     }
 
+    // The client emits frequent champ-select session updates. Do not PATCH the
+    // same in-progress pick repeatedly once the configured champion is hovered.
+    if (!completed && action.championId === championId) {
+      return ok({
+        actionId: action.id,
+        attempted: 0,
+        completed: 0,
+      } satisfies ChampionSelectAutomationResultDto);
+    }
+
     await request<unknown>(
       lockfile.data,
       `/lol-champ-select/v1/session/actions/${action.id}`,
@@ -1724,17 +2133,522 @@ async function setChampionSelectAction(
   }
 }
 
+async function banPreferredChampion(
+  lockfileReader: LeagueLockfileReader,
+  request: LcuRequest,
+  preferences: ChampionSelectBanPreferences,
+  delaySeconds: number,
+  skipWhenTeammatePreselected: boolean,
+  actionSeenAt: Map<number, number>,
+) {
+  const lockfile = await lockfileReader.read();
+  if (!lockfile.ok) {
+    return err(lockfile.error);
+  }
+
+  try {
+    const session = await request<ChampSelectSessionPayload>(
+      lockfile.data,
+      '/lol-champ-select/v1/session',
+    );
+    const action = findLocalChampionSelectAction(session, 'ban');
+    if (!action?.id) {
+      actionSeenAt.clear();
+      return ok({
+        attempted: 0,
+        completed: 0,
+      } satisfies ChampionSelectAutomationResultDto);
+    }
+
+    const championId = getPreferredBanChampionId(
+      preferences,
+      getLocalChampionSelectPosition(session),
+    );
+    const bannedChampionIds = new Set(
+      (session.actions ?? [])
+        .flat()
+        .filter((entry) => entry.type === 'ban' && entry.completed === true)
+        .map((entry) => entry.championId)
+        .filter(
+          (candidate): candidate is number => typeof candidate === 'number',
+        ),
+    );
+    if (
+      !championId ||
+      bannedChampionIds.has(championId) ||
+      action.championId === championId
+    ) {
+      return ok({
+        actionId: action.id,
+        championId: action.championId,
+        attempted: 0,
+        completed: 0,
+      } satisfies ChampionSelectAutomationResultDto);
+    }
+
+    // Leave the ban action untouched when the target is already reserved by a teammate.
+    const teammateHasPreselectedChampion = (session.myTeam ?? []).some(
+      (player) =>
+        player.cellId !== session.localPlayerCellId &&
+        player.championId === championId,
+    );
+    if (skipWhenTeammatePreselected && teammateHasPreselectedChampion) {
+      return ok({
+        actionId: action.id,
+        championId,
+        attempted: 0,
+        completed: 0,
+      } satisfies ChampionSelectAutomationResultDto);
+    }
+
+    const firstSeenAt = actionSeenAt.get(action.id) ?? Date.now();
+    actionSeenAt.set(action.id, firstSeenAt);
+    const delayMs = Math.max(0, Math.floor(delaySeconds)) * 1000;
+    if (Date.now() - firstSeenAt < delayMs) {
+      return ok({
+        actionId: action.id,
+        championId,
+        attempted: 0,
+        completed: 0,
+      } satisfies ChampionSelectAutomationResultDto);
+    }
+
+    await request<unknown>(
+      lockfile.data,
+      `/lol-champ-select/v1/session/actions/${action.id}`,
+      'PATCH',
+      undefined,
+      { championId, completed: true },
+    );
+    actionSeenAt.delete(action.id);
+
+    return ok({
+      actionId: action.id,
+      championId,
+      attempted: 1,
+      completed: 1,
+    } satisfies ChampionSelectAutomationResultDto);
+  } catch (error) {
+    return err(
+      createAppError(
+        'LEAGUE_CHAMP_SELECT_BAN_FAILED',
+        'Failed to ban a preferred champion in champion select.',
+        toErrorDetails(error),
+      ),
+    );
+  }
+}
+
+function getPreferredBanChampionId(
+  preferences: ChampionSelectBanPreferences,
+  position: ChampionSelectPosition | null,
+) {
+  const byPosition = position
+    ? preferences.championIdByPosition[position]
+    : null;
+  const championId = byPosition ?? preferences.defaultChampionId;
+  return typeof championId === 'number' &&
+    Number.isInteger(championId) &&
+    championId > 0
+    ? championId
+    : null;
+}
+
+async function hoverPreferredChampion(
+  lockfileReader: LeagueLockfileReader,
+  request: LcuRequest,
+  preferences: ChampionSelectHoverPreferences,
+  lockAtTimerEnd: boolean,
+) {
+  const lockfile = await lockfileReader.read();
+  if (!lockfile.ok) {
+    return err(lockfile.error);
+  }
+
+  try {
+    const session = await request<ChampSelectSessionPayload>(
+      lockfile.data,
+      '/lol-champ-select/v1/session',
+    );
+    const action = findLocalChampionSelectAction(session, 'pick');
+    if (!action?.id) {
+      return ok({
+        attempted: 0,
+        completed: 0,
+      } satisfies ChampionSelectAutomationResultDto);
+    }
+
+    const position = getLocalChampionSelectPosition(session);
+    const candidates = getPreferredChampionIds(preferences, position);
+    if (candidates.length === 0) {
+      return ok({
+        actionId: action.id,
+        attempted: 0,
+        completed: 0,
+      } satisfies ChampionSelectAutomationResultDto);
+    }
+
+    const pickableChampionIds = new Set(
+      await request<number[]>(
+        lockfile.data,
+        '/lol-champ-select/v1/pickable-champion-ids',
+      ),
+    );
+    const bannedChampionIds = new Set(
+      (session.actions ?? [])
+        .flat()
+        .filter((entry) => entry.type === 'ban' && entry.completed === true)
+        .map((entry) => entry.championId)
+        .filter(
+          (championId): championId is number => typeof championId === 'number',
+        ),
+    );
+    const championId = candidates.find(
+      (candidate) =>
+        pickableChampionIds.has(candidate) && !bannedChampionIds.has(candidate),
+    );
+
+    if (!championId) {
+      return ok({
+        actionId: action.id,
+        championId: action.championId,
+        attempted: 0,
+        completed: 0,
+      } satisfies ChampionSelectAutomationResultDto);
+    }
+
+    const shouldLock =
+      lockAtTimerEnd && isChampionSelectTimerEnding(session.timer);
+    if (action.championId === championId && !shouldLock) {
+      return ok({
+        actionId: action.id,
+        championId: action.championId,
+        attempted: 0,
+        completed: 0,
+      } satisfies ChampionSelectAutomationResultDto);
+    }
+
+    await request<unknown>(
+      lockfile.data,
+      `/lol-champ-select/v1/session/actions/${action.id}`,
+      'PATCH',
+      undefined,
+      shouldLock ? { championId, completed: true } : { championId },
+    );
+
+    return ok({
+      actionId: action.id,
+      championId,
+      attempted: 1,
+      completed: 1,
+    } satisfies ChampionSelectAutomationResultDto);
+  } catch (error) {
+    return err(
+      createAppError(
+        'LEAGUE_CHAMP_SELECT_HOVER_FAILED',
+        'Failed to hover a preferred champion in champion select.',
+        toErrorDetails(error),
+      ),
+    );
+  }
+}
+
+function isChampionSelectTimerEnding(
+  timer: ChampSelectTimerPayload | undefined,
+) {
+  const timeLeft = timer?.adjustedTimeLeftInPhase;
+  return typeof timeLeft === 'number' && timeLeft >= 0 && timeLeft <= 2000;
+}
+
+function getPreferredChampionIds(
+  preferences: ChampionSelectHoverPreferences,
+  position: ChampionSelectPosition | null,
+): number[] {
+  const byPosition = position
+    ? preferences.championIdsByPosition[position]
+    : undefined;
+  const source =
+    byPosition && byPosition.length > 0
+      ? byPosition
+      : preferences.defaultChampionIds;
+
+  return [
+    ...new Set(
+      source.filter(
+        (championId) => Number.isInteger(championId) && championId > 0,
+      ),
+    ),
+  ];
+}
+
+function getLocalChampionSelectPosition(
+  session: ChampSelectSessionPayload,
+): ChampionSelectPosition | null {
+  const localPlayer = session.myTeam?.find(
+    (player) => player.cellId === session.localPlayerCellId,
+  );
+  const selectedPosition = localPlayer?.selectedPosition?.toUpperCase();
+
+  switch (selectedPosition) {
+    case 'TOP':
+      return 'TOP';
+    case 'JUNGLE':
+      return 'JUNGLE';
+    case 'MIDDLE':
+    case 'MID':
+      return 'MIDDLE';
+    case 'BOTTOM':
+    case 'BOT':
+      return 'BOTTOM';
+    case 'UTILITY':
+    case 'SUPPORT':
+      return 'UTILITY';
+    default:
+      return null;
+  }
+}
+
+async function runLcuClientAction(
+  lockfileReader: LeagueLockfileReader,
+  request: LcuRequest,
+  path: string,
+  errorCode: string,
+  body?: unknown,
+  method: 'POST' | 'PUT' = 'POST',
+) {
+  const lockfile = await lockfileReader.read();
+  if (!lockfile.ok) {
+    return err(lockfile.error);
+  }
+
+  try {
+    await request<unknown>(lockfile.data, path, method, undefined, body);
+    return ok({ completed: true } satisfies ClientToolActionResultDto);
+  } catch (error) {
+    return err(
+      createAppError(
+        errorCode,
+        'League Client action failed.',
+        toErrorDetails(error),
+      ),
+    );
+  }
+}
+
+async function getProfileCustomization(
+  lockfileReader: LeagueLockfileReader,
+  request: LcuRequest,
+) {
+  const lockfile = await lockfileReader.read();
+  if (!lockfile.ok) {
+    return err(lockfile.error);
+  }
+
+  try {
+    const [chatUser, summonerProfile] = await Promise.all([
+      request<ChatUserPayload>(lockfile.data, '/lol-chat/v1/me'),
+      request<SummonerProfilePayload>(
+        lockfile.data,
+        '/lol-summoner/v1/current-summoner/summoner-profile',
+      ),
+    ]);
+    return ok(toProfileCustomizationDto(chatUser, summonerProfile));
+  } catch (error) {
+    return err(
+      createAppError(
+        'LEAGUE_PROFILE_LOAD_FAILED',
+        'Failed to load profile customization settings.',
+        toErrorDetails(error),
+      ),
+    );
+  }
+}
+
+async function updateProfileCustomization(
+  lockfileReader: LeagueLockfileReader,
+  request: LcuRequest,
+  patch: LeagueProfileCustomizationPatchDto,
+) {
+  const lockfile = await lockfileReader.read();
+  if (!lockfile.ok) {
+    return err(lockfile.error);
+  }
+
+  try {
+    const [chatUser, summonerProfile] = await Promise.all([
+      request<ChatUserPayload>(lockfile.data, '/lol-chat/v1/me'),
+      request<SummonerProfilePayload>(
+        lockfile.data,
+        '/lol-summoner/v1/current-summoner/summoner-profile',
+      ),
+    ]);
+    const hasChatUpdate =
+      patch.signature !== undefined ||
+      patch.availability !== undefined ||
+      patch.rankedLeagueTier !== undefined ||
+      patch.rankedLeagueDivision !== undefined;
+    const nextChatUser: ChatUserPayload = {
+      ...chatUser,
+      availability: patch.availability ?? chatUser.availability ?? 'online',
+      statusMessage: patch.signature ?? chatUser.statusMessage ?? '',
+      lol: {
+        ...(chatUser.lol ?? {}),
+        ...(patch.rankedLeagueTier !== undefined
+          ? { rankedLeagueTier: patch.rankedLeagueTier ?? '' }
+          : {}),
+        ...(patch.rankedLeagueDivision !== undefined
+          ? { rankedLeagueDivision: patch.rankedLeagueDivision ?? '' }
+          : {}),
+      },
+    };
+
+    if (hasChatUpdate) {
+      await request<unknown>(
+        lockfile.data,
+        '/lol-chat/v1/me',
+        'PUT',
+        undefined,
+        nextChatUser,
+      );
+    }
+
+    if (patch.backgroundSkinId !== undefined) {
+      await request<unknown>(
+        lockfile.data,
+        '/lol-summoner/v1/current-summoner/summoner-profile',
+        'POST',
+        undefined,
+        {
+          key: 'backgroundSkinId',
+          value: patch.backgroundSkinId ?? 0,
+        },
+      );
+    }
+
+    return ok(
+      toProfileCustomizationDto(nextChatUser, {
+        ...summonerProfile,
+        ...(patch.backgroundSkinId !== undefined
+          ? { backgroundSkinId: patch.backgroundSkinId ?? 0 }
+          : {}),
+      }),
+    );
+  } catch (error) {
+    return err(
+      createAppError(
+        'LEAGUE_PROFILE_UPDATE_FAILED',
+        'Failed to update profile customization settings.',
+        toErrorDetails(error),
+      ),
+    );
+  }
+}
+
+function toProfileCustomizationDto(
+  chatUser: ChatUserPayload,
+  summonerProfile: SummonerProfilePayload,
+): LeagueProfileCustomizationDto {
+  const lol = chatUser.lol ?? {};
+  return {
+    signature:
+      typeof chatUser.statusMessage === 'string' ? chatUser.statusMessage : '',
+    availability:
+      typeof chatUser.availability === 'string'
+        ? chatUser.availability
+        : 'online',
+    backgroundSkinId:
+      typeof summonerProfile.backgroundSkinId === 'number'
+        ? summonerProfile.backgroundSkinId
+        : null,
+    rankedLeagueTier:
+      typeof lol.rankedLeagueTier === 'string' && lol.rankedLeagueTier
+        ? lol.rankedLeagueTier
+        : null,
+    rankedLeagueDivision:
+      typeof lol.rankedLeagueDivision === 'string' && lol.rankedLeagueDivision
+        ? lol.rankedLeagueDivision
+        : null,
+  };
+}
+
+async function getGameSettingsLockStatus(
+  lockfile: LeagueLockfileInfo,
+): Promise<GameSettingsLockStatusDto> {
+  const settingsPath = await resolvePersistedSettingsPath(lockfile);
+  if (!settingsPath) {
+    return { available: false, locked: false };
+  }
+
+  const metadata = await stat(settingsPath);
+  return {
+    available: true,
+    locked: (metadata.mode & 0o222) === 0,
+    path: settingsPath,
+  };
+}
+
+async function resolvePersistedSettingsPath(
+  lockfile: LeagueLockfileInfo,
+): Promise<string | null> {
+  const lockfileDirectory = dirname(lockfile.path);
+  const candidateRoots = [
+    lockfileDirectory,
+    dirname(lockfileDirectory),
+    'C:/Riot Games/League of Legends',
+  ];
+
+  for (const root of candidateRoots) {
+    const candidate = join(root, 'Game', 'Config', 'PersistedSettings.json');
+    try {
+      await access(candidate);
+      return candidate;
+    } catch {
+      // Continue through known League installation layouts.
+    }
+  }
+
+  return null;
+}
+
+async function repairLeagueClientWindow(zoom: number): Promise<void> {
+  const script = `$source = @'
+using System;
+using System.Runtime.InteropServices;
+public static class LeagueWindowNative {
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string className, string windowName);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
+}
+'@
+Add-Type -TypeDefinition $source
+$window = [LeagueWindowNative]::FindWindow('RCLIENT', 'League of Legends')
+if ($window -eq [IntPtr]::Zero) { throw 'League client window not found.' }
+$zoom = ${zoom}
+$width = [int](1280 * $zoom)
+$height = [int](720 * $zoom)
+$screenWidth = [LeagueWindowNative]::GetSystemMetrics(0)
+$screenHeight = [LeagueWindowNative]::GetSystemMetrics(1)
+[LeagueWindowNative]::SetWindowPos($window, [IntPtr]::Zero, [int](($screenWidth - $width) / 2), [int](($screenHeight - $height) / 2), $width, $height, 0x0040) | Out-Null`;
+
+  await new Promise<void>((resolve, reject) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script],
+      { timeout: 5000, windowsHide: true },
+      (error) => (error ? reject(error) : resolve()),
+    );
+  });
+}
+
 function getPendingChampSelectTrades(
   trades: ChampSelectTradePayload[] | undefined,
 ): Array<{ id: number }> {
-  const acceptableStates = new Set(['AVAILABLE', 'RECEIVED', 'REQUESTED', 'PENDING']);
-
   return (trades ?? [])
     .filter(
       (trade) =>
         typeof trade.id === 'number' &&
         Number.isFinite(trade.id) &&
-        acceptableStates.has(String(trade.state ?? '').toUpperCase()),
+        String(trade.state ?? '').toUpperCase() === 'RECEIVED',
     )
     .map((trade) => ({ id: trade.id as number }));
 }
@@ -1767,7 +2681,9 @@ function isRankedStatsPayload(value: unknown): value is RankedStatsPayload {
   return Boolean(value && typeof value === 'object');
 }
 
-function isRiotIdSummonerPayload(value: unknown): value is RiotIdSummonerPayload {
+function isRiotIdSummonerPayload(
+  value: unknown,
+): value is RiotIdSummonerPayload {
   if (!value || typeof value !== 'object') {
     return false;
   }
@@ -1776,7 +2692,9 @@ function isRiotIdSummonerPayload(value: unknown): value is RiotIdSummonerPayload
   return typeof payload.puuid === 'string';
 }
 
-function extractGames(payload: MatchHistoryEnvelopePayload): MatchHistoryEntryPayload[] {
+function extractGames(
+  payload: MatchHistoryEnvelopePayload,
+): MatchHistoryEntryPayload[] {
   if (Array.isArray(payload.games)) {
     return payload.games;
   }
@@ -1792,7 +2710,14 @@ function sortLiveParticipants(
   participants: LiveGameParticipantPayload[],
   queueId?: number,
 ): LiveGameParticipantPayload[] {
-  const positionOrder = ['top', 'jungle', 'middle', 'bottom', 'utility', 'support'];
+  const positionOrder = [
+    'top',
+    'jungle',
+    'middle',
+    'bottom',
+    'utility',
+    'support',
+  ];
 
   if (queueId !== 420 && queueId !== 440) {
     return [...participants].sort(
@@ -1810,7 +2735,9 @@ function sortLiveParticipants(
   });
 }
 
-function getCompletedPickCellIds(session: ChampSelectSessionPayload): ReadonlySet<number> {
+function getCompletedPickCellIds(
+  session: ChampSelectSessionPayload,
+): ReadonlySet<number> {
   return new Set(
     (session.actions ?? [])
       .flat()
@@ -1835,7 +2762,8 @@ function applyChampionLockState(
   return participants.map((participant) => ({
     ...participant,
     championLocked:
-      typeof participant.cellId === 'number' && lockedPickCellIds.has(participant.cellId),
+      typeof participant.cellId === 'number' &&
+      lockedPickCellIds.has(participant.cellId),
   }));
 }
 
@@ -1860,7 +2788,9 @@ async function mapLiveGamePlayers(
     ),
   );
 
-  return players.filter((player): player is LiveGamePlayerDto => Boolean(player));
+  return players.filter((player): player is LiveGamePlayerDto =>
+    Boolean(player),
+  );
 }
 
 async function mapLiveGamePlayer(
@@ -1876,17 +2806,26 @@ async function mapLiveGamePlayer(
   const displayName =
     summoner && summoner.gameName && summoner.tagLine
       ? `${summoner.gameName}#${summoner.tagLine}`
-      : summoner?.displayName ??
+      : (summoner?.displayName ??
         participant.gameName ??
         participant.summonerName ??
-        '未知召唤师';
-  const championId = participant.championId && participant.championId > 0
-    ? participant.championId
+        '未知召唤师');
+  const championId =
+    participant.championId && participant.championId > 0
+      ? participant.championId
+      : undefined;
+  const champion = championId
+    ? assetCatalog?.champions.get(championId)
     : undefined;
-  const champion = championId ? assetCatalog?.champions.get(championId) : undefined;
-  const championName = getChampionName(championId, champion?.name, assetCatalog);
+  const championName = getChampionName(
+    championId,
+    champion?.name,
+    assetCatalog,
+  );
   const [rankedStats, recentMatches] = await Promise.all([
-    puuid ? loadRankedStatsSafely(lockfile, request, puuid) : Promise.resolve(null),
+    puuid
+      ? loadRankedStatsSafely(lockfile, request, puuid)
+      : Promise.resolve(null),
     puuid
       ? loadRecentMatchesSafely(
           lockfile,
@@ -1909,7 +2848,7 @@ async function mapLiveGamePlayer(
     championName,
     championIconUrl: championId
       ? await resolveRenderableAssetUrl(
-          champion?.squarePortraitPath ?? getChampionIconUrl(championId),
+          getChampionIconUrl(championId) ?? champion?.squarePortraitPath,
           shouldInlineAssets,
           lockfile,
         )
@@ -1967,7 +2906,10 @@ async function loadRankedStatsSafely(
   }
 
   return {
-    soloDuo: mapRankedQueue(payload.queueMap?.RANKED_SOLO_5x5, 'RANKED_SOLO_5x5'),
+    soloDuo: mapRankedQueue(
+      payload.queueMap?.RANKED_SOLO_5x5,
+      'RANKED_SOLO_5x5',
+    ),
     flex: mapRankedQueue(payload.queueMap?.RANKED_FLEX_SR, 'RANKED_FLEX_SR'),
     tft: mapRankedQueue(payload.queueMap?.RANKED_TFT, 'RANKED_TFT'),
   };
@@ -1997,7 +2939,13 @@ async function loadRecentMatchesSafely(
 
     const matches = await Promise.all(
       extractGames(payload).map((game) =>
-        mapMatchHistoryEntry(game, puuid, lockfile, assetCatalog, shouldInlineAssets),
+        mapMatchHistoryEntry(
+          game,
+          puuid,
+          lockfile,
+          assetCatalog,
+          shouldInlineAssets,
+        ),
       ),
     );
 
@@ -2035,9 +2983,10 @@ function isMatchHistoryHiddenError(error: unknown): boolean {
     return true;
   }
 
-  const body = typeof appError.details?.body === 'string'
-    ? appError.details.body.toLowerCase()
-    : '';
+  const body =
+    typeof appError.details?.body === 'string'
+      ? appError.details.body.toLowerCase()
+      : '';
 
   return (
     body.includes('privacy') ||
@@ -2062,7 +3011,10 @@ function summarizeLiveRecentMatches(
     kills,
     deaths,
     assists,
-    kda: deaths > 0 ? Number(((kills + assists) / deaths).toFixed(2)) : kills + assists,
+    kda:
+      deaths > 0
+        ? Number(((kills + assists) / deaths).toFixed(2))
+        : kills + assists,
   };
 }
 
@@ -2093,7 +3045,7 @@ function formatLiveRankLabel(
   const queue =
     queueId === 440
       ? rankedStats?.flex
-      : rankedStats?.soloDuo ?? rankedStats?.flex;
+      : (rankedStats?.soloDuo ?? rankedStats?.flex);
 
   if (!queue || queue.tier === 'UNRANKED') {
     return '未定级';
@@ -2132,7 +3084,9 @@ function getSummonerDisplayName(payload: CurrentSummonerPayload): string {
 }
 
 function getProfileIconUrl(profileIconId: number): string {
-  return `https://ddragon.leagueoflegends.com/cdn/${dataDragonVersion}/img/profileicon/${profileIconId}.png`;
+  return toLeagueAssetUrl(
+    `/lol-game-data/assets/v1/profile-icons/${profileIconId}.jpg`,
+  );
 }
 
 function getChampionIconUrl(championId?: number): string | undefined {
@@ -2140,7 +3094,7 @@ function getChampionIconUrl(championId?: number): string | undefined {
     return undefined;
   }
 
-  return `${communityDragonBase}/v1/champion-icons/${championId}.png`;
+  return `${leagueAvatarProtocolBase}/${championId}.png`;
 }
 
 function getChampionName(
@@ -2171,51 +3125,69 @@ function getChampionName(
 }
 
 function getItemFallbackUrl(itemId: number): string {
-  return `https://ddragon.leagueoflegends.com/cdn/${dataDragonVersion}/img/item/${itemId}.png`;
+  return toLeagueAssetUrl(`/lol-game-data/assets/v1/items/${itemId}.png`);
 }
 
 function getSpellFallbackUrl(spellId: number): string {
-  return `${communityDragonBase}/v1/summoner-spells/${spellId}.png`;
+  return toLeagueAssetUrl(
+    `/lol-game-data/assets/v1/summoner-spells/${spellId}.png`,
+  );
 }
 
 function getRuneFallbackUrl(runeId: number): string {
-  return `${communityDragonBase}/v1/perk-images/styles/${runeId}.png`;
+  return toLeagueAssetUrl(
+    `/lol-game-data/assets/v1/perk-images/styles/${runeId}.png`,
+  );
 }
 
 function getStatModFallback(runeId: number): OpggAssetMetadata | undefined {
   const statModMap: Record<number, OpggAssetMetadata> = {
     5001: {
-      iconUrl: `${communityDragonBase}/v1/perk-images/statmods/statmodshealthscalingicon.png`,
+      iconUrl: toLeagueAssetUrl(
+        '/lol-game-data/assets/v1/perk-images/statmods/statmodshealthscalingicon.png',
+      ),
       name: '成长生命值',
       description: '随等级提升获得额外生命值。',
     },
     5002: {
-      iconUrl: `${communityDragonBase}/v1/perk-images/statmods/statmodsarmoricon.png`,
+      iconUrl: toLeagueAssetUrl(
+        '/lol-game-data/assets/v1/perk-images/statmods/statmodsarmoricon.png',
+      ),
       name: '护甲',
       description: '获得额外护甲。',
     },
     5003: {
-      iconUrl: `${communityDragonBase}/v1/perk-images/statmods/statmodsmagicresicon.png`,
+      iconUrl: toLeagueAssetUrl(
+        '/lol-game-data/assets/v1/perk-images/statmods/statmodsmagicresicon.png',
+      ),
       name: '魔法抗性',
       description: '获得额外魔法抗性。',
     },
     5005: {
-      iconUrl: `${communityDragonBase}/v1/perk-images/statmods/statmodsattackspeedicon.png`,
+      iconUrl: toLeagueAssetUrl(
+        '/lol-game-data/assets/v1/perk-images/statmods/statmodsattackspeedicon.png',
+      ),
       name: '攻击速度',
       description: '获得额外攻击速度。',
     },
     5007: {
-      iconUrl: `${communityDragonBase}/v1/perk-images/statmods/statmodscdrscalingicon.png`,
+      iconUrl: toLeagueAssetUrl(
+        '/lol-game-data/assets/v1/perk-images/statmods/statmodscdrscalingicon.png',
+      ),
       name: '技能急速',
       description: '获得额外技能急速。',
     },
     5008: {
-      iconUrl: `${communityDragonBase}/v1/perk-images/statmods/statmodsadaptiveforceicon.png`,
+      iconUrl: toLeagueAssetUrl(
+        '/lol-game-data/assets/v1/perk-images/statmods/statmodsadaptiveforceicon.png',
+      ),
       name: '适应之力',
       description: '获得额外适应之力。',
     },
     5011: {
-      iconUrl: `${communityDragonBase}/v1/perk-images/statmods/statmodshealthplusicon.png`,
+      iconUrl: toLeagueAssetUrl(
+        '/lol-game-data/assets/v1/perk-images/statmods/statmodshealthplusicon.png',
+      ),
       name: '生命值',
       description: '获得额外生命值。',
     },
@@ -2255,9 +3227,9 @@ function toErrorDetails(error: unknown): unknown {
 function isAppLikeError(error: unknown): error is { message: string } {
   return Boolean(
     error &&
-      typeof error === 'object' &&
-      'message' in error &&
-      typeof (error as { message: unknown }).message === 'string',
+    typeof error === 'object' &&
+    'message' in error &&
+    typeof (error as { message: unknown }).message === 'string',
   );
 }
 
@@ -2298,7 +3270,8 @@ async function mapMatchHistoryEntry(
   const stats = participant?.stats;
   const lane = participant?.timeline?.lane ?? participant?.lane;
   const role = participant?.timeline?.role ?? participant?.role;
-  const cs = (stats?.totalMinionsKilled ?? 0) + (stats?.neutralMinionsKilled ?? 0);
+  const cs =
+    (stats?.totalMinionsKilled ?? 0) + (stats?.neutralMinionsKilled ?? 0);
   const itemIds = [
     stats?.item0 ?? 0,
     stats?.item1 ?? 0,
@@ -2316,13 +3289,15 @@ async function mapMatchHistoryEntry(
     championIdMap[championId ?? -1] ??
     '未知英雄';
   const queueId = game.queueId;
-  const spellIds = [participant?.spell1Id ?? 0, participant?.spell2Id ?? 0].filter(
-    (spellId) => spellId > 0,
-  );
+  const spellIds = [
+    participant?.spell1Id ?? 0,
+    participant?.spell2Id ?? 0,
+  ].filter((spellId) => spellId > 0);
 
   const championIconUrl = championId
     ? await resolveRenderableAssetUrl(
-        assetCatalog?.champions.get(championId)?.squarePortraitPath ?? getChampionIconUrl(championId),
+        getChampionIconUrl(championId) ??
+          assetCatalog?.champions.get(championId)?.squarePortraitPath,
         shouldInlineAssets,
         lockfile,
       )
@@ -2338,7 +3313,8 @@ async function mapMatchHistoryEntry(
   );
   const runeIconUrl = stats?.perk0
     ? await resolveRenderableAssetUrl(
-        assetCatalog?.runes.get(stats.perk0)?.iconUrl ?? getRuneFallbackUrl(stats.perk0),
+        assetCatalog?.runes.get(stats.perk0)?.iconUrl ??
+          getRuneFallbackUrl(stats.perk0),
         shouldInlineAssets,
         lockfile,
       )
@@ -2357,7 +3333,9 @@ async function mapMatchHistoryEntry(
     matchId: String(game.gameId),
     queueId,
     queueType:
-      typeof queueId === 'number' ? `QUEUE_${queueId}` : game.queueType ?? 'UNKNOWN',
+      typeof queueId === 'number'
+        ? `QUEUE_${queueId}`
+        : (game.queueType ?? 'UNKNOWN'),
     queueLabel: getQueueLabel(queueId, game.queueType),
     mapName: getMapName(game.mapId, queueId),
     position: getPositionLabel(queueId, lane, role),
@@ -2415,10 +3393,13 @@ async function mapMatchHistoryDetailTeam(
     banChampionIconUrls: await Promise.all(
       (team.bans ?? [])
         .map((ban) => ban.championId)
-        .filter((championId): championId is number => Number.isFinite(championId))
+        .filter((championId): championId is number =>
+          Number.isFinite(championId),
+        )
         .map((championId) =>
           resolveRenderableAssetUrl(
-            assetCatalog?.champions.get(championId)?.squarePortraitPath ?? getChampionIconUrl(championId),
+            getChampionIconUrl(championId) ??
+              assetCatalog?.champions.get(championId)?.squarePortraitPath,
             shouldInlineAssets,
             lockfile,
           ),
@@ -2477,9 +3458,10 @@ async function mapMatchHistoryDetailPlayer(
     detailSource.item5 ?? 0,
     detailSource.item6 ?? 0,
   ].filter((itemId) => itemId > 0);
-  const spellIds = [participant.spell1Id ?? 0, participant.spell2Id ?? 0].filter(
-    (spellId) => spellId > 0,
-  );
+  const spellIds = [
+    participant.spell1Id ?? 0,
+    participant.spell2Id ?? 0,
+  ].filter((spellId) => spellId > 0);
   const championId = participant.championId;
   const gameName =
     participant.player?.gameName ??
@@ -2490,8 +3472,7 @@ async function mapMatchHistoryDetailPlayer(
     ? await loadMatchHistoryVisibility(lockfile, request, participant.puuid)
     : { hidden: false };
   const runeId =
-    detailSource.perk0 ??
-    participant.perks?.styles?.[0]?.selections?.[0]?.perk;
+    detailSource.perk0 ?? participant.perks?.styles?.[0]?.selections?.[0]?.perk;
   const resolvedChampionName = getChampionName(
     championId,
     participant.championName,
@@ -2512,7 +3493,8 @@ async function mapMatchHistoryDetailPlayer(
     championName: resolvedChampionName,
     championIconUrl: championId
       ? await resolveRenderableAssetUrl(
-          assetCatalog?.champions.get(championId)?.squarePortraitPath ?? getChampionIconUrl(championId),
+          getChampionIconUrl(championId) ??
+            assetCatalog?.champions.get(championId)?.squarePortraitPath,
           shouldInlineAssets,
           lockfile,
         )
@@ -2529,7 +3511,8 @@ async function mapMatchHistoryDetailPlayer(
     ),
     runeIconUrl: runeId
       ? await resolveRenderableAssetUrl(
-          assetCatalog?.runes.get(runeId)?.iconUrl ?? getRuneFallbackUrl(runeId),
+          assetCatalog?.runes.get(runeId)?.iconUrl ??
+            getRuneFallbackUrl(runeId),
           shouldInlineAssets,
           lockfile,
         )
@@ -2546,7 +3529,9 @@ async function mapMatchHistoryDetailPlayer(
     kills: detailSource.kills ?? 0,
     deaths: detailSource.deaths ?? 0,
     assists: detailSource.assists ?? 0,
-    cs: (detailSource.totalMinionsKilled ?? 0) + (detailSource.neutralMinionsKilled ?? 0),
+    cs:
+      (detailSource.totalMinionsKilled ?? 0) +
+      (detailSource.neutralMinionsKilled ?? 0),
     goldEarned: detailSource.goldEarned ?? 0,
     win: detailSource.win,
     teamId: participant.teamId,
@@ -2591,7 +3576,10 @@ function sortTeamsByPerspective(
     return teams;
   }
 
-  return [teams[myTeamIndex], ...teams.filter((_, index) => index !== myTeamIndex)];
+  return [
+    teams[myTeamIndex],
+    ...teams.filter((_, index) => index !== myTeamIndex),
+  ];
 }
 
 async function loadAssetCatalog(
@@ -2601,9 +3589,18 @@ async function loadAssetCatalog(
   let requestScopedPromise = assetCatalogPromiseByRequest.get(request);
   if (!requestScopedPromise) {
     requestScopedPromise = Promise.all([
-      request<AssetEntryPayload[]>(lockfile, '/lol-game-data/assets/v1/items.json'),
-      request<AssetEntryPayload[]>(lockfile, '/lol-game-data/assets/v1/summoner-spells.json'),
-      request<AssetEntryPayload[]>(lockfile, '/lol-game-data/assets/v1/perks.json'),
+      request<AssetEntryPayload[]>(
+        lockfile,
+        '/lol-game-data/assets/v1/items.json',
+      ),
+      request<AssetEntryPayload[]>(
+        lockfile,
+        '/lol-game-data/assets/v1/summoner-spells.json',
+      ),
+      request<AssetEntryPayload[]>(
+        lockfile,
+        '/lol-game-data/assets/v1/perks.json',
+      ),
       request<unknown>(lockfile, '/lol-game-data/assets/v1/perkstyles.json'),
       request<ChampionSummaryEntryPayload[]>(
         lockfile,
@@ -2620,9 +3617,17 @@ async function loadAssetCatalog(
       );
 
       return {
-        items: new Map(items.map((entry) => [entry.id, toCommunityDragonAssetUrl(entry.iconPath)])),
+        items: new Map(
+          items.map((entry) => [
+            entry.id,
+            toCommunityDragonAssetUrl(entry.iconPath),
+          ]),
+        ),
         spells: new Map(
-          spells.map((entry) => [entry.id, toCommunityDragonAssetUrl(entry.iconPath)]),
+          spells.map((entry) => [
+            entry.id,
+            toCommunityDragonAssetUrl(entry.iconPath),
+          ]),
         ),
         runes: mapLocalRuneAssetEntries(runes),
         runeStyles: runeStyles.styles,
@@ -2660,9 +3665,15 @@ async function loadAssetCatalogSafely(
 async function loadRemoteOpggAssetCatalog(): Promise<OpggAssetCatalog> {
   if (!remoteOpggAssetCatalogPromise) {
     remoteOpggAssetCatalogPromise = Promise.all([
-      requestExternalJson<unknown>(new URL(`${communityDragonBase}/v1/summoner-spells.json`)),
-      requestExternalJson<unknown>(new URL(`${communityDragonZhCnBase}/v1/perks.json`)),
-      requestExternalJson<unknown>(new URL(`${communityDragonBase}/v1/items.json`)),
+      requestExternalJson<unknown>(
+        new URL(`${communityDragonBase}/v1/summoner-spells.json`),
+      ),
+      requestExternalJson<unknown>(
+        new URL(`${communityDragonZhCnBase}/v1/perks.json`),
+      ),
+      requestExternalJson<unknown>(
+        new URL(`${communityDragonBase}/v1/items.json`),
+      ),
     ]).then(([spells, runes, items]) => ({
       items: mapOpggAssetEntries(getNestedArray(items, [])),
       spells: mapOpggAssetEntries(getNestedArray(spells, [])),
@@ -2673,7 +3684,9 @@ async function loadRemoteOpggAssetCatalog(): Promise<OpggAssetCatalog> {
   return await remoteOpggAssetCatalogPromise;
 }
 
-function mapOpggAssetEntries(entries: unknown[]): Map<number, OpggAssetMetadata> {
+function mapOpggAssetEntries(
+  entries: unknown[],
+): Map<number, OpggAssetMetadata> {
   const mapped = new Map<number, OpggAssetMetadata>();
 
   for (const entry of entries) {
@@ -2689,7 +3702,10 @@ function mapOpggAssetEntries(entries: unknown[]): Map<number, OpggAssetMetadata>
       iconUrl: toCommunityDragonAssetUrl(iconPath),
       name: typeof record.name === 'string' ? record.name : undefined,
       description: normalizeAssetDescription(
-        record.description ?? record.shortDesc ?? record.longDesc ?? record.tooltip,
+        record.description ??
+          record.shortDesc ??
+          record.longDesc ??
+          record.tooltip,
       ),
     });
   }
@@ -2697,7 +3713,9 @@ function mapOpggAssetEntries(entries: unknown[]): Map<number, OpggAssetMetadata>
   return mapped;
 }
 
-function mapLocalRuneAssetEntries(entries: AssetEntryPayload[]): Map<number, OpggAssetMetadata> {
+function mapLocalRuneAssetEntries(
+  entries: AssetEntryPayload[],
+): Map<number, OpggAssetMetadata> {
   return new Map(
     entries.map((entry) => [
       entry.id,
@@ -2705,7 +3723,10 @@ function mapLocalRuneAssetEntries(entries: AssetEntryPayload[]): Map<number, Opg
         iconUrl: toCommunityDragonAssetUrl(entry.iconPath),
         name: entry.name,
         description: normalizeAssetDescription(
-          entry.description ?? entry.shortDesc ?? entry.longDesc ?? entry.tooltip,
+          entry.description ??
+            entry.shortDesc ??
+            entry.longDesc ??
+            entry.tooltip,
         ),
       },
     ]),
@@ -2747,6 +3768,10 @@ function toCommunityDragonAssetUrl(iconPath: string): string {
     return normalized;
   }
 
+  if (normalized.startsWith('/lol-game-data/assets/')) {
+    return toLeagueAssetUrl(normalized);
+  }
+
   const assetPath = normalized.startsWith('/lol-game-data/assets/')
     ? normalized.replace('/lol-game-data/assets', '')
     : normalized.startsWith('/')
@@ -2763,6 +3788,10 @@ function toStyleIconUrl(iconPath: string): string {
     return getRuneFallbackUrl(0);
   }
 
+  if (normalized.startsWith('/lol-game-data/assets/')) {
+    return toLeagueAssetUrl(normalized);
+  }
+
   const assetPath = normalized.startsWith('/lol-game-data/assets/')
     ? normalized.replace('/lol-game-data/assets', '')
     : normalized.startsWith('/')
@@ -2772,6 +3801,11 @@ function toStyleIconUrl(iconPath: string): string {
   return `${communityDragonBase}${assetPath.toLowerCase()}`;
 }
 
+function toLeagueAssetUrl(assetPath: string): string {
+  const normalized = assetPath.replace(/\\/g, '/').trim();
+  return `${leagueAssetProtocolBase}${encodeURI(normalized)}`;
+}
+
 async function resolveRenderableAssetUrl(
   url: string | undefined,
   shouldInline: boolean,
@@ -2779,6 +3813,10 @@ async function resolveRenderableAssetUrl(
 ): Promise<string> {
   if (!url) {
     return '';
+  }
+
+  if (url.startsWith(`${leagueAvatarProtocolBase}/`)) {
+    return url;
   }
 
   if (!shouldInline) {
@@ -2831,29 +3869,26 @@ async function fetchAssetAsDataUrl(
           timeout: 3000,
         };
 
-    const req = httpsRequest(
-      requestOptions,
-      (response) => {
-        const status = response.statusCode ?? 500;
-        if (status < 200 || status >= 300) {
-          response.resume();
-          reject(new Error(`Asset request failed with status ${status}`));
-          return;
-        }
+    const req = httpsRequest(requestOptions, (response) => {
+      const status = response.statusCode ?? 500;
+      if (status < 200 || status >= 300) {
+        response.resume();
+        reject(new Error(`Asset request failed with status ${status}`));
+        return;
+      }
 
-        const chunks: Buffer[] = [];
-        response.on('data', (chunk) => {
-          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-        });
-        response.on('end', () => {
-          const body = Buffer.concat(chunks);
-          const contentType = Array.isArray(response.headers['content-type'])
-            ? response.headers['content-type'][0] ?? 'image/png'
-            : response.headers['content-type'] ?? 'image/png';
-          resolve(`data:${contentType};base64,${body.toString('base64')}`);
-        });
-      },
-    );
+      const chunks: Buffer[] = [];
+      response.on('data', (chunk) => {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      });
+      response.on('end', () => {
+        const body = Buffer.concat(chunks);
+        const contentType = Array.isArray(response.headers['content-type'])
+          ? (response.headers['content-type'][0] ?? 'image/png')
+          : (response.headers['content-type'] ?? 'image/png');
+        resolve(`data:${contentType};base64,${body.toString('base64')}`);
+      });
+    });
 
     req.on('timeout', () => {
       req.destroy();
@@ -2877,7 +3912,10 @@ async function requestExternalJson<T>(url: URL, timeout = 8000): Promise<T> {
   }
 }
 
-async function requestExternalJsonDirect<T>(url: URL, timeout = 8000): Promise<T> {
+async function requestExternalJsonDirect<T>(
+  url: URL,
+  timeout = 8000,
+): Promise<T> {
   return await new Promise<T>((resolve, reject) => {
     const req = httpsRequest(
       {
@@ -2943,7 +3981,9 @@ async function requestExternalJsonDirect<T>(url: URL, timeout = 8000): Promise<T
 }
 
 function shouldUseSystemWebRequestFallback(url: URL): boolean {
-  return process.platform === 'win32' && url.hostname === 'lol-api-champion.op.gg';
+  return (
+    process.platform === 'win32' && url.hostname === 'lol-api-champion.op.gg'
+  );
 }
 
 async function requestExternalJsonWithSystemWebRequest<T>(
@@ -3076,7 +4116,11 @@ async function mapOpggTierListPayload(
       continue;
     }
 
-    const positionStats = getOpggPositionStats(championRecord, position, mode === 'ranked');
+    const positionStats = getOpggPositionStats(
+      championRecord,
+      position,
+      mode === 'ranked',
+    );
     const stats =
       mode === 'ranked'
         ? positionStats.stats
@@ -3090,7 +4134,10 @@ async function mapOpggTierListPayload(
     const winRate = getOpggWinRate(stats);
     const pickRate = toRatio(stats.pick_rate ?? stats.pickRate);
     const banRate = toRatio(stats.ban_rate ?? stats.banRate);
-    const counters = await mapOpggCounters(positionStats.counters.slice(0, 3), assetCatalog);
+    const counters = await mapOpggCounters(
+      positionStats.counters.slice(0, 3),
+      assetCatalog,
+    );
     entries.push({
       championId,
       name: await getChampionNameById(championId, assetCatalog),
@@ -3144,7 +4191,8 @@ async function mapOpggBuildPayload(
 ): Promise<OpggChampionBuildDto> {
   const data = toRecord(getNestedValue(payload, ['data']));
   const summary = toRecord(data.summary);
-  const statsSource = getNestedArray(data, ['positions']).length > 0 ? data : summary;
+  const statsSource =
+    getNestedArray(data, ['positions']).length > 0 ? data : summary;
   const positionStats =
     mode === 'ranked'
       ? getOpggPositionStats(statsSource, position)
@@ -3156,26 +4204,44 @@ async function mapOpggBuildPayload(
   const stats = positionStats.stats ?? {};
   const tierData = toRecord(stats.tier_data);
   const winRate = getOpggWinRate(stats);
-  const version = getNestedString(payload, ['meta', 'version']) ?? dataDragonVersion;
+  const version =
+    getNestedString(payload, ['meta', 'version']) ?? dataDragonVersion;
   const runeChoices = getNestedArray(data, ['runes']);
   const explicitStrongCounterChoices = getNestedArray(data, ['strong_against']);
   const explicitWeakCounterChoices = getNestedArray(data, ['weak_against']);
   const genericCounterChoices = getNestedArray(data, ['counters']);
   const opggAssetCatalog = await loadRemoteOpggAssetCatalog().catch(() => null);
   const coreItems = getNestedArray(data, ['core_items']);
-  const genericCounters = await mapOpggCounters(genericCounterChoices, assetCatalog);
+  const genericCounters = await mapOpggCounters(
+    genericCounterChoices,
+    assetCatalog,
+  );
   const strongCounters =
     explicitStrongCounterChoices.length > 0
-      ? await mapOpggCounters(explicitStrongCounterChoices.slice(0, 10), assetCatalog)
+      ? await mapOpggCounters(
+          explicitStrongCounterChoices.slice(0, 10),
+          assetCatalog,
+        )
       : genericCounters
-          .filter((counter) => counter.winRate !== undefined && counter.winRate > 0 && counter.winRate < 0.5)
+          .filter(
+            (counter) =>
+              counter.winRate !== undefined &&
+              counter.winRate > 0 &&
+              counter.winRate < 0.5,
+          )
           .sort((left, right) => (left.winRate ?? 1) - (right.winRate ?? 1))
           .slice(0, 10);
   const weakCounters =
     explicitWeakCounterChoices.length > 0
-      ? await mapOpggCounters(explicitWeakCounterChoices.slice(0, 10), assetCatalog)
+      ? await mapOpggCounters(
+          explicitWeakCounterChoices.slice(0, 10),
+          assetCatalog,
+        )
       : genericCounters
-          .filter((counter) => counter.winRate !== undefined && counter.winRate >= 0.5)
+          .filter(
+            (counter) =>
+              counter.winRate !== undefined && counter.winRate >= 0.5,
+          )
           .sort((left, right) => (right.winRate ?? 0) - (left.winRate ?? 0))
           .slice(0, 10);
 
@@ -3195,31 +4261,40 @@ async function mapOpggBuildPayload(
     },
     summonerSpells: mapOpggBuildChoices(
       getNestedArray(data, ['summoner_spells']),
-      (spellId) => getOpggAssetIcon(spellId, opggAssetCatalog?.spells, getSpellFallbackUrl),
+      (spellId) =>
+        getOpggAssetIcon(
+          spellId,
+          opggAssetCatalog?.spells,
+          getSpellFallbackUrl,
+        ),
     ),
     runes: mapOpggRunes(
-      runeChoices.length > 0 ? runeChoices : getNestedArray(data, ['rune_pages']),
+      runeChoices.length > 0
+        ? runeChoices
+        : getNestedArray(data, ['rune_pages']),
       assetCatalog,
       opggAssetCatalog,
     ),
+    augments: mapOpggAugments(getNestedArray(data, ['augment_group'])),
     skills: mapOpggSkills(data),
     items: {
       starter: mapOpggBuildChoices(
         getNestedArray(data, ['starter_items']),
-        (itemId) => getOpggAssetIcon(itemId, opggAssetCatalog?.items, getItemFallbackUrl),
+        (itemId) =>
+          getOpggAssetIcon(itemId, opggAssetCatalog?.items, getItemFallbackUrl),
       ),
-      boots: mapOpggBuildChoices(
-        getNestedArray(data, ['boots']),
-        (itemId) => getOpggAssetIcon(itemId, opggAssetCatalog?.items, getItemFallbackUrl),
+      boots: mapOpggBuildChoices(getNestedArray(data, ['boots']), (itemId) =>
+        getOpggAssetIcon(itemId, opggAssetCatalog?.items, getItemFallbackUrl),
       ),
-      core: mapOpggBuildChoices(
-        coreItems,
-        (itemId) => getOpggAssetIcon(itemId, opggAssetCatalog?.items, getItemFallbackUrl),
+      core: mapOpggBuildChoices(coreItems, (itemId) =>
+        getOpggAssetIcon(itemId, opggAssetCatalog?.items, getItemFallbackUrl),
       ),
-      last: mapOpggLastItems(getNestedArray(data, ['last_items']), opggAssetCatalog),
-      routes: mapOpggBuildChoices(
-        coreItems,
-        (itemId) => getOpggAssetIcon(itemId, opggAssetCatalog?.items, getItemFallbackUrl),
+      last: mapOpggLastItems(
+        getNestedArray(data, ['last_items']),
+        opggAssetCatalog,
+      ),
+      routes: mapOpggBuildChoices(coreItems, (itemId) =>
+        getOpggAssetIcon(itemId, opggAssetCatalog?.items, getItemFallbackUrl),
       ),
     },
     counters: {
@@ -3227,6 +4302,609 @@ async function mapOpggBuildPayload(
       weakAgainst: weakCounters,
     },
   };
+}
+
+async function requestExternalText(url: URL, timeout = 8000): Promise<string> {
+  return await new Promise<string>((resolve, reject) => {
+    const req = httpsRequest(
+      {
+        protocol: url.protocol,
+        hostname: url.hostname,
+        port: url.port || undefined,
+        path: `${url.pathname}${url.search}`,
+        method: 'GET',
+        timeout,
+        headers: {
+          Accept: 'text/html',
+          'User-Agent': 'League-Demacia/2.0',
+        },
+      },
+      (response) => {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk) => {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        });
+        response.on('end', () => {
+          const body = Buffer.concat(chunks).toString('utf8');
+          const status = response.statusCode ?? 500;
+          if (status < 200 || status >= 300) {
+            reject(
+              new Error(`External text request failed with status ${status}.`),
+            );
+            return;
+          }
+          resolve(body);
+        });
+      },
+    );
+
+    req.on('timeout', () => {
+      req.destroy();
+      reject(new Error(`External request timed out: ${url.toString()}`));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function loadAramMayhemChampionBuild(
+  championId: number,
+  assetCatalog: AssetCatalog | null,
+): Promise<OpggChampionBuildDto> {
+  const champion = assetCatalog?.champions.get(championId);
+  const slug = toOpggChampionSlug(
+    champion?.alias ?? champion?.name ?? championIdMap[championId],
+  );
+  if (!slug) {
+    throw new Error(`Unable to resolve OP.GG champion slug for ${championId}.`);
+  }
+
+  const augmentUrl = new URL(
+    `/lol/modes/aram-mayhem/${slug}/augments`,
+    opggWebsiteBase,
+  );
+  const buildUrl = new URL(
+    `/lol/modes/aram-mayhem/${slug}/build`,
+    opggWebsiteBase,
+  );
+  const [augmentHtml, buildHtml] = await Promise.all([
+    requestExternalText(augmentUrl, 12000),
+    requestExternalText(buildUrl, 12000),
+  ]);
+  const augments = await localizeAramMayhemAugments(
+    parseAramMayhemAugments(augmentHtml),
+  );
+  const items = parseAramMayhemItems(buildHtml);
+
+  return {
+    version: extractOpggWebsiteVersion(augmentHtml) ?? dataDragonVersion,
+    mode: 'hextech_aram',
+    summary: {
+      championId,
+      name: champion?.name ?? slug,
+      iconUrl:
+        getChampionIconUrl(championId) ??
+        (champion?.squarePortraitPath
+          ? toCommunityDragonAssetUrl(champion.squarePortraitPath)
+          : ''),
+      position: 'none',
+      winRate: 0,
+      pickRate: 0,
+      banRate: 0,
+    },
+    summonerSpells: [],
+    runes: [],
+    augments,
+    skills: null,
+    items,
+    counters: {
+      strongAgainst: [],
+      weakAgainst: [],
+    },
+  };
+}
+
+function toOpggChampionSlug(value?: string): string | null {
+  if (!value) {
+    return null;
+  }
+
+  const slug = value.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+  return slug || null;
+}
+
+function extractOpggWebsiteVersion(html: string): string | null {
+  return /meta\/images\/lol\/([^/]+)\/champion\//.exec(html)?.[1] ?? null;
+}
+
+/** Extracts the serialized ARAM: Mayhem augment list embedded in OP.GG's RSC response. */
+export function parseAramMayhemAugments(
+  html: string,
+): OpggChampionAugmentDto[] {
+  const records = new Map<number, OpggChampionAugmentDto>();
+  for (const chunk of extractNextFlightChunks(html)) {
+    for (const list of extractSerializedDataLists(chunk)) {
+      for (const entry of list) {
+        const record = toRecord(entry);
+        const id = toNumber(record.id);
+        const name = getNestedString(record, ['name']);
+        const rarity = toNumber(record.rarity);
+        if (!id || !name || rarity === undefined) {
+          continue;
+        }
+
+        records.set(id, {
+          id,
+          name,
+          key: getNestedString(record, ['key']),
+          iconUrl:
+            getNestedString(record, ['smallIcon']) ??
+            getNestedString(record, ['largeIcon']) ??
+            '',
+          description: getNestedString(record, ['desc']),
+          rarity: getOpggAugmentRarity(rarity),
+          performance: toNumber(record.performance),
+          popularity: toNumber(record.popular),
+        });
+      }
+    }
+  }
+
+  return [...records.values()].sort(
+    (left, right) => (right.performance ?? 0) - (left.performance ?? 0),
+  );
+}
+
+async function loadAramMayhemAugmentCatalog(): Promise<AramMayhemAugmentDto[]> {
+  if (!aramMayhemAugmentCatalogPromise) {
+    const zhCnCatalogUrl = new URL(
+      `${communityDragonZhCnBase}/v1/cherry-augments.json`,
+    );
+    const defaultCatalogUrl = new URL(
+      `${communityDragonBase}/v1/cherry-augments.json`,
+    );
+    const request = Promise.all([
+      requestExternalJson<unknown>(zhCnCatalogUrl, 30000),
+      requestExternalJson<unknown>(defaultCatalogUrl, 30000),
+      requestExternalJson<CommunityDragonStringTablePayload>(
+        new URL(communityDragonZhCnStringTableUrl),
+        30000,
+      ),
+    ]).then(([zhCnCatalogPayload, defaultCatalogPayload, stringTable]) =>
+      parseAramMayhemAugmentCatalog(
+        zhCnCatalogPayload,
+        stringTable.entries ?? {},
+        buildAramMayhemAugmentNameFallbacks(defaultCatalogPayload),
+      ),
+    );
+
+    // A transient network failure must not poison the process cache forever.
+    aramMayhemAugmentCatalogPromise = request.catch((error) => {
+      aramMayhemAugmentCatalogPromise = null;
+      throw error;
+    });
+  }
+
+  return await aramMayhemAugmentCatalogPromise;
+}
+
+export function parseAramMayhemAugmentCatalog(
+  payload: unknown,
+  strings: Record<string, string>,
+  fallbackNames = new Map<number, string>(),
+): AramMayhemAugmentDto[] {
+  const entries = new Map<number, AramMayhemAugmentDto>();
+
+  for (const item of getNestedArray(payload, [])) {
+    const augment = toRecord(item) as AramAugmentLocaleEntry;
+    const id = toNumber(augment.id);
+    const key = augment.augmentNameId;
+    const rarity = mapAramMayhemAugmentRarity(augment.rarity);
+    if (
+      !id ||
+      id < 0 ||
+      !key?.startsWith('ARAM_') ||
+      !augment.nameTRA ||
+      !rarity
+    ) {
+      continue;
+    }
+
+    const resolvedName = normalizeAramMayhemAugmentName(
+      augment.nameTRA,
+      key,
+      fallbackNames.get(id),
+    );
+    if (!resolvedName || isPlaceholderAramMayhemAugmentName(resolvedName)) {
+      continue;
+    }
+
+    entries.set(id, {
+      id,
+      key,
+      name: resolvedName,
+      // 海克斯强化目录不依赖本地客户端，图标统一走 CommunityDragon 公网资源。
+      iconUrl: toStandaloneCommunityDragonAssetUrl(
+        augment.augmentSmallIconPath ?? '',
+      ),
+      description: getLocalizedAugmentDescription(key, strings),
+      rarity,
+    });
+  }
+
+  return [...entries.values()].sort((left, right) =>
+    left.name.localeCompare(right.name, 'zh-CN'),
+  );
+}
+
+function buildAramMayhemAugmentNameFallbacks(payload: unknown) {
+  return new Map(
+    getNestedArray(payload, [])
+      .map((item) => toRecord(item) as AramAugmentLocaleEntry)
+      .flatMap((entry) => {
+        const id = toNumber(entry.id);
+        const name = typeof entry.nameTRA === 'string' ? entry.nameTRA.trim() : '';
+
+        return id && id > 0 && name ? [[id, name] as const] : [];
+      }),
+  );
+}
+
+function normalizeAramMayhemAugmentName(
+  name: string,
+  key: string,
+  fallbackName?: string,
+): string {
+  if (!isPlaceholderAramMayhemAugmentName(name)) {
+    return name;
+  }
+
+  if (fallbackName && !isPlaceholderAramMayhemAugmentName(fallbackName)) {
+    return fallbackName;
+  }
+
+  return '';
+}
+
+function isPlaceholderAramMayhemAugmentName(name: string) {
+  return /^[?？\s]+$/u.test(name.trim());
+}
+
+function toStandaloneCommunityDragonAssetUrl(iconPath: string): string {
+  const normalized = iconPath.replace(/\\/g, '/').trim();
+
+  if (!normalized) {
+    return '';
+  }
+
+  if (
+    normalized.startsWith('http://') ||
+    normalized.startsWith('https://') ||
+    normalized.startsWith('data:')
+  ) {
+    return normalized;
+  }
+
+  const assetPath = normalized.startsWith('/lol-game-data/assets/')
+    ? normalized.replace('/lol-game-data/assets', '')
+    : normalized.startsWith('/')
+      ? normalized
+      : `/${normalized}`;
+
+  return `${communityDragonBase}${assetPath.toLowerCase()}`;
+}
+
+function mapAramMayhemAugmentRarity(
+  value: string | undefined,
+): OpggChampionAugmentDto['rarity'] | undefined {
+  switch (value) {
+    case 'kSilver':
+      return 'silver';
+    case 'kGold':
+      return 'gold';
+    case 'kPrismatic':
+      return 'prismatic';
+    default:
+      return undefined;
+  }
+}
+
+async function localizeAramMayhemAugments(
+  augments: OpggChampionAugmentDto[],
+): Promise<OpggChampionAugmentDto[]> {
+  if (augments.length === 0) {
+    return augments;
+  }
+
+  try {
+    return applyAramMayhemAugmentLocalization(
+      augments,
+      await loadAramAugmentLocalization(),
+    );
+  } catch {
+    // OP.GG's original English data remains usable while the locale source is unavailable.
+    return augments;
+  }
+}
+
+async function loadAramAugmentLocalization(): Promise<AramAugmentLocalization> {
+  if (!aramAugmentLocalizationPromise) {
+    const namesUrl = new URL(
+      `${communityDragonZhCnBase}/v1/cherry-augments.json`,
+    );
+    aramAugmentLocalizationPromise = Promise.all([
+      requestExternalJson<unknown>(namesUrl),
+      requestExternalJson<CommunityDragonStringTablePayload>(
+        new URL(communityDragonZhCnStringTableUrl),
+        30000,
+      ),
+    ]).then(([namesPayload, stringTable]) => ({
+      names: new Map(
+        getNestedArray(namesPayload, [])
+          .map((entry) => toRecord(entry) as AramAugmentLocaleEntry)
+          .flatMap((entry) =>
+            typeof entry.id === 'number' && typeof entry.nameTRA === 'string'
+              ? [[entry.id, entry.nameTRA] as const]
+              : [],
+          ),
+      ),
+      strings: stringTable.entries ?? {},
+    }));
+  }
+
+  return aramAugmentLocalizationPromise;
+}
+
+export function applyAramMayhemAugmentLocalization(
+  augments: OpggChampionAugmentDto[],
+  localization: AramAugmentLocalization,
+): OpggChampionAugmentDto[] {
+  return augments.map((augment) => ({
+    ...augment,
+    name: localization.names.get(augment.id) ?? augment.name,
+    description:
+      getLocalizedAugmentDescription(augment.key, localization.strings) ??
+      augment.description,
+  }));
+}
+
+function getLocalizedAugmentDescription(
+  key: string | undefined,
+  strings: Record<string, string>,
+): string | undefined {
+  const normalizedKey = key
+    ?.replace(/^ARAM_/i, '')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toLowerCase();
+  if (!normalizedKey) {
+    return undefined;
+  }
+
+  return [
+    `kiwi_${normalizedKey}_tooltip`,
+    `cherry_${normalizedKey}_tooltip`,
+    `kiwi_${normalizedKey}_summary`,
+    `cherry_${normalizedKey}_summary`,
+  ]
+    .map((candidate) => strings[candidate])
+    .filter((value): value is string => typeof value === 'string' && value.length > 0)
+    .map((value) => normalizeAugmentDescription(value))
+    .find((value) => value.length > 0);
+}
+
+function normalizeAugmentDescription(value: string): string {
+  return value
+    .replace(/<br\s*\/?\s*>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\{\{[^}]+}}/g, '')
+    // CommunityDragon occasionally leaves formula tokens like %i:scaleHealShield%.
+    .replace(/%[^%\s]+%/g, '')
+    .replace(/@[^@]+@/g, '?')
+    .replace(/\?(?=%)/g, '')
+    .replace(/(?<!\d)%(?=\s*[A-Za-z\u4e00-\u9fa5])/gu, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/[ \t]+([，。！？,.!?:;])/g, '$1')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export function parseAramMayhemItems(
+  html: string,
+): OpggChampionBuildDto['items'] {
+  const rowsBySection: Record<
+    'starter' | 'boots' | 'core',
+    OpggChampionBuildChoiceDto[]
+  > = {
+    starter: [],
+    boots: [],
+    core: [],
+  };
+  const sectionMap: Record<string, keyof typeof rowsBySection> = {
+    starter_items: 'starter',
+    boots: 'boots',
+    core_items: 'core',
+  };
+
+  for (const chunk of extractNextFlightChunks(html)) {
+    const rowPattern =
+      /"(starter_items|boots|core_items)_\d+"([\s\S]*?)(?="(?:starter_items|boots|core_items)_\d+"|$)/g;
+    let rowMatch: RegExpExecArray | null;
+    while ((rowMatch = rowPattern.exec(chunk))) {
+      const section = sectionMap[rowMatch[1] ?? ''];
+      if (!section) {
+        continue;
+      }
+
+      const icons = extractOpggItemIcons(rowMatch[2] ?? '');
+      if (icons.length === 0) {
+        continue;
+      }
+
+      rowsBySection[section].push({
+        ids: icons.map((icon) => icon.id),
+        iconUrls: icons.map((icon) => icon.iconUrl),
+        iconDetails: icons,
+        winRate: 0,
+        pickRate: 0,
+        games: 0,
+      });
+    }
+  }
+
+  return {
+    starter: rowsBySection.starter.slice(0, 3),
+    boots: rowsBySection.boots.slice(0, 3),
+    core: rowsBySection.core.slice(0, 5),
+    last: [],
+    routes: rowsBySection.core.slice(0, 5),
+  };
+}
+
+function extractNextFlightChunks(html: string): string[] {
+  const chunks: string[] = [];
+  const scriptPattern = /<script>self\.__next_f\.push\(([\s\S]*?)\)<\/script>/g;
+  let scriptMatch: RegExpExecArray | null;
+
+  while ((scriptMatch = scriptPattern.exec(html))) {
+    try {
+      const flightChunk: unknown = JSON.parse(scriptMatch[1] ?? '');
+      if (Array.isArray(flightChunk) && typeof flightChunk[1] === 'string') {
+        chunks.push(flightChunk[1]);
+      }
+    } catch {
+      // A malformed RSC fragment must not block the other server-rendered chunks.
+    }
+  }
+
+  return chunks;
+}
+
+function extractSerializedDataLists(chunk: string): unknown[][] {
+  const lists: unknown[][] = [];
+  const marker = '"data":';
+  let markerIndex = chunk.indexOf(marker);
+
+  while (markerIndex >= 0) {
+    const start = chunk.indexOf('[', markerIndex + marker.length);
+    const serializedList =
+      start >= 0 ? readBalancedJsonValue(chunk, start) : null;
+    if (serializedList) {
+      try {
+        const parsed = JSON.parse(serializedList);
+        if (Array.isArray(parsed)) {
+          lists.push(parsed);
+        }
+      } catch {
+        // OP.GG may change an individual RSC chunk; later chunks remain usable.
+      }
+    }
+
+    markerIndex = chunk.indexOf(marker, markerIndex + marker.length);
+  }
+
+  return lists;
+}
+
+function extractOpggItemIcons(row: string): OpggBuildIconDto[] {
+  const icons: OpggBuildIconDto[] = [];
+  const itemPattern =
+    /"metaId":(\d+)[\s\S]*?"src":"([^"]+)"[\s\S]*?"alt":"([^"]+)"/g;
+  let itemMatch: RegExpExecArray | null;
+
+  while ((itemMatch = itemPattern.exec(row))) {
+    const id = Number(itemMatch[1]);
+    const iconUrl = itemMatch[2];
+    const name = itemMatch[3];
+    if (!Number.isInteger(id) || !iconUrl || !name) {
+      continue;
+    }
+    icons.push({ id, iconUrl, name });
+  }
+
+  return icons;
+}
+
+function readBalancedJsonValue(value: string, start: number): string | null {
+  let depth = 0;
+  let quoted = false;
+  let escaped = false;
+
+  for (let index = start; index < value.length; index += 1) {
+    const character = value[index];
+    if (quoted) {
+      if (escaped) {
+        escaped = false;
+      } else if (character === '\\') {
+        escaped = true;
+      } else if (character === '"') {
+        quoted = false;
+      }
+      continue;
+    }
+
+    if (character === '"') {
+      quoted = true;
+    } else if (character === '[' || character === '{') {
+      depth += 1;
+    } else if (character === ']' || character === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        return value.slice(start, index + 1);
+      }
+    }
+  }
+
+  return null;
+}
+
+function mapOpggAugments(groups: unknown[]): OpggChampionAugmentDto[] {
+  const augmentById = new Map<number, OpggChampionAugmentDto>();
+
+  for (const group of groups) {
+    const entries = getNestedArray(group, ['augments']);
+    for (const entry of entries) {
+      const record = toRecord(entry);
+      const id = toNumber(record.id);
+      const name = getNestedString(record, ['name']);
+      if (!id || !name) {
+        continue;
+      }
+
+      augmentById.set(id, {
+        id,
+        name,
+        key: getNestedString(record, ['key']),
+        iconUrl:
+          getNestedString(record, ['icon']) ??
+          getNestedString(record, ['small_icon']) ??
+          '',
+        description: getNestedString(record, ['description']),
+        rarity: getOpggAugmentRarity(toNumber(record.rarity)),
+        performance: toNumber(record.performance),
+        popularity: toNumber(record.popular),
+      });
+    }
+  }
+
+  return [...augmentById.values()].sort(
+    (left, right) => (right.performance ?? 0) - (left.performance ?? 0),
+  );
+}
+
+function getOpggAugmentRarity(
+  rarity: number | undefined,
+): OpggChampionAugmentDto['rarity'] {
+  if (rarity === 8) {
+    return 'prismatic';
+  }
+
+  if (rarity === 4) {
+    return 'gold';
+  }
+
+  return 'silver';
 }
 
 async function hydrateMissingOpggCounters(
@@ -3240,20 +4918,24 @@ async function hydrateMissingOpggCounters(
     .filter((entry) => entry.counters.length < 3)
     .slice(0, opggCounterHydrationLimit);
 
-  await runWithConcurrency(candidates, opggCounterHydrationConcurrency, async (entry) => {
-    const fallbackCounters = await loadOpggChampionCounters(
-      region,
-      mode,
-      tier,
-      entry.position ?? position,
-      entry.championId,
-    );
-    const counters = mergeOpggCounters(entry.counters, fallbackCounters);
+  await runWithConcurrency(
+    candidates,
+    opggCounterHydrationConcurrency,
+    async (entry) => {
+      const fallbackCounters = await loadOpggChampionCounters(
+        region,
+        mode,
+        tier,
+        entry.position ?? position,
+        entry.championId,
+      );
+      const counters = mergeOpggCounters(entry.counters, fallbackCounters);
 
-    if (counters.length > entry.counters.length) {
-      entry.counters = counters;
-    }
-  });
+      if (counters.length > entry.counters.length) {
+        entry.counters = counters;
+      }
+    },
+  );
 }
 
 async function loadOpggChampionCounters(
@@ -3296,7 +4978,8 @@ function getOpggCounterFallbackQueries(
   ].filter(
     (query, index, queries) =>
       queries.findIndex(
-        (candidate) => candidate.region === query.region && candidate.tier === query.tier,
+        (candidate) =>
+          candidate.region === query.region && candidate.tier === query.tier,
       ) === index,
   );
 }
@@ -3314,7 +4997,13 @@ async function loadOpggChampionCountersForQuery(
     return await cached;
   }
 
-  const promise = requestOpggChampionCounters(region, mode, tier, position, championId);
+  const promise = requestOpggChampionCounters(
+    region,
+    mode,
+    tier,
+    position,
+    championId,
+  );
   opggCounterCache.set(cacheKey, promise);
   return await promise;
 }
@@ -3333,8 +5022,13 @@ async function requestOpggChampionCounters(
         : `${opggApiBase}/api/${region}/champions/${mode}/${championId}/${position}`;
     const url = new URL(path);
     url.searchParams.set('tier', tier);
-    const payload = await requestExternalJson<unknown>(url, opggCounterRequestTimeoutMs);
-    return await mapOpggCounters(getNestedArray(payload, ['data', 'counters']).slice(0, 3));
+    const payload = await requestExternalJson<unknown>(
+      url,
+      opggCounterRequestTimeoutMs,
+    );
+    return await mapOpggCounters(
+      getNestedArray(payload, ['data', 'counters']).slice(0, 3),
+    );
   } catch {
     return [];
   }
@@ -3405,8 +5099,11 @@ function getOpggPositionStats(
   const matched =
     positions
       .map(toRecord)
-      .find((entry) => normalizeOpggPosition(String(entry.name ?? '')) === normalizedPosition) ??
-    (exact ? undefined : positions.map(toRecord)[0]);
+      .find(
+        (entry) =>
+          normalizeOpggPosition(String(entry.name ?? '')) ===
+          normalizedPosition,
+      ) ?? (exact ? undefined : positions.map(toRecord)[0]);
 
   if (!matched) {
     return {
@@ -3417,7 +5114,8 @@ function getOpggPositionStats(
   }
 
   return {
-    position: typeof matched.name === 'string' ? matched.name : normalizedPosition,
+    position:
+      typeof matched.name === 'string' ? matched.name : normalizedPosition,
     stats: toRecord(matched.stats ?? matched.average_stats),
     counters: getNestedArray(matched, ['counters']),
   };
@@ -3484,7 +5182,9 @@ function mapOpggBuildChoices(
 ): OpggChampionBuildDto['summonerSpells'] {
   return choices.slice(0, 6).map((choice) => {
     const record = toRecord(choice);
-    const ids = extractNumericIds(record.ids ?? record.spell_ids ?? record.item_ids ?? record);
+    const ids = extractNumericIds(
+      record.ids ?? record.spell_ids ?? record.item_ids ?? record,
+    );
     const play = Math.max(toNumber(record.play) ?? 0, 1);
     const win = toNumber(record.win) ?? 0;
     const iconDetails = ids.map(iconResolver);
@@ -3527,7 +5227,9 @@ function mapOpggRunes(
     );
     const primaryStyleId = getRuneStyleId(primary[0], assetCatalog);
     const secondaryStyleId = getRuneStyleId(secondary[0], assetCatalog);
-    const primaryStyle = primaryStyleId ? assetCatalog?.runeStyles.get(primaryStyleId) : undefined;
+    const primaryStyle = primaryStyleId
+      ? assetCatalog?.runeStyles.get(primaryStyleId)
+      : undefined;
     const secondaryStyle = secondaryStyleId
       ? assetCatalog?.runeStyles.get(secondaryStyleId)
       : undefined;
@@ -3549,10 +5251,24 @@ function mapOpggRunes(
       secondaryStyleIconUrl: secondaryStyle?.iconUrl,
       primaryStyleName: primaryStyle?.name,
       secondaryStyleName: secondaryStyle?.name,
-      primaryTree: mapOpggRuneTree(primaryStyle, assetCatalog, opggAssetCatalog, 0, 4),
-      secondaryTree: mapOpggRuneTree(secondaryStyle, assetCatalog, opggAssetCatalog, 1, 4),
+      primaryTree: mapOpggRuneTree(
+        primaryStyle,
+        assetCatalog,
+        opggAssetCatalog,
+        0,
+        4,
+      ),
+      secondaryTree: mapOpggRuneTree(
+        secondaryStyle,
+        assetCatalog,
+        opggAssetCatalog,
+        1,
+        4,
+      ),
       statModSlots: statModSlotIds.map((slot) =>
-        slot.map((runeId) => getOpggRuneIcon(runeId, assetCatalog, opggAssetCatalog)),
+        slot.map((runeId) =>
+          getOpggRuneIcon(runeId, assetCatalog, opggAssetCatalog),
+        ),
       ),
       winRate: win / play,
       pickRate: toRatio(record.pick_rate ?? record.pickRate),
@@ -3579,7 +5295,11 @@ function mapOpggRuneTree(
     slots: style.slots
       .slice(0, sourceSlotLimit)
       .slice(skipSlots)
-      .map((slot) => slot.map((runeId) => getOpggRuneIcon(runeId, assetCatalog, opggAssetCatalog))),
+      .map((slot) =>
+        slot.map((runeId) =>
+          getOpggRuneIcon(runeId, assetCatalog, opggAssetCatalog),
+        ),
+      ),
   };
 }
 
@@ -3594,9 +5314,14 @@ function getRuneStyleId(
   return assetCatalog.runeStyleByRuneId.get(runeId)?.id;
 }
 
-function mapOpggSkills(data: Record<string, unknown>): OpggChampionBuildDto['skills'] {
+function mapOpggSkills(
+  data: Record<string, unknown>,
+): OpggChampionBuildDto['skills'] {
   const mastery = toRecord(getNestedArray(data, ['skill_masteries'])[0]);
-  const skillOrder = toRecord(getNestedArray(data, ['skills'])[0] ?? getNestedArray(mastery, ['builds'])[0]);
+  const skillOrder = toRecord(
+    getNestedArray(data, ['skills'])[0] ??
+      getNestedArray(mastery, ['builds'])[0],
+  );
   const play = Math.max(toNumber(mastery.play ?? skillOrder.play) ?? 0, 1);
   const win = toNumber(mastery.win ?? skillOrder.win) ?? 0;
   const masteries = extractSkillOrder(mastery.ids ?? mastery.masteries);
@@ -3621,8 +5346,14 @@ function mapOpggLastItems(
 ): string[] {
   return items
     .slice(0, 18)
-    .flatMap((item) => extractNumericIds(toRecord(item).ids ?? item).slice(0, 1))
-    .map((itemId) => getOpggAssetIcon(itemId, assetCatalog?.items, getItemFallbackUrl).iconUrl);
+    .flatMap((item) =>
+      extractNumericIds(toRecord(item).ids ?? item).slice(0, 1),
+    )
+    .map(
+      (itemId) =>
+        getOpggAssetIcon(itemId, assetCatalog?.items, getItemFallbackUrl)
+          .iconUrl,
+    );
 }
 
 function getOpggRuneIcon(
@@ -3631,7 +5362,9 @@ function getOpggRuneIcon(
   opggAssetCatalog: OpggAssetCatalog | null,
 ): OpggBuildIconDto {
   const metadata =
-    assetCatalog?.runes.get(runeId) ?? opggAssetCatalog?.runes.get(runeId) ?? getStatModFallback(runeId);
+    assetCatalog?.runes.get(runeId) ??
+    opggAssetCatalog?.runes.get(runeId) ??
+    getStatModFallback(runeId);
 
   return {
     id: runeId,
@@ -3681,7 +5414,9 @@ function mapOpggRuneStyles(entries: unknown[]): {
 
     const style: OpggRuneStyleMetadata = {
       id,
-      iconUrl: styleIconPath ? toStyleIconUrl(styleIconPath) : getRuneFallbackUrl(id),
+      iconUrl: styleIconPath
+        ? toStyleIconUrl(styleIconPath)
+        : getRuneFallbackUrl(id),
       name: typeof record.name === 'string' ? record.name : undefined,
       slots: [],
     };
@@ -3690,7 +5425,9 @@ function mapOpggRuneStyles(entries: unknown[]): {
 
     for (const slot of getNestedArray(record, ['slots'])) {
       const slotRecord = toRecord(slot);
-      const runeIds = extractNumericIds(slotRecord.perks ?? slotRecord.runes ?? slotRecord.selections);
+      const runeIds = extractNumericIds(
+        slotRecord.perks ?? slotRecord.runes ?? slotRecord.selections,
+      );
       if (runeIds.length > 0) {
         style.slots.push(runeIds);
       }
@@ -3758,7 +5495,9 @@ function getNestedValue(value: unknown, path: string[]): unknown {
 }
 
 function toRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+  return value && typeof value === 'object'
+    ? (value as Record<string, unknown>)
+    : {};
 }
 
 function toNumber(value: unknown): number | undefined {
@@ -3795,7 +5534,9 @@ async function getChampionNameById(
   const catalog = await loadRemoteChampionCatalog().catch(() => null);
   return getChampionDisplayName(
     championId,
-    catalog?.get(championId)?.name ?? championIdMap[championId] ?? `英雄 ${championId}`,
+    catalog?.get(championId)?.name ??
+      championIdMap[championId] ??
+      `英雄 ${championId}`,
     assetCatalog,
   );
 }
@@ -3835,33 +5576,44 @@ function isLikelyMojibake(value: string | undefined): boolean {
     '\uFF04',
     '\u58D2',
   ];
-  return Boolean(value && mojibakeMarkers.some((marker) => value.includes(marker)));
+  return Boolean(
+    value && mojibakeMarkers.some((marker) => value.includes(marker)),
+  );
 }
 
-let remoteChampionCatalogPromise:
-  | Promise<Map<number, { alias: string; name: string }>>
-  | null = null;
+let remoteChampionCatalogPromise: Promise<
+  Map<number, { alias: string; name: string }>
+> | null = null;
 
-async function loadRemoteChampionCatalog(): Promise<Map<number, { alias: string; name: string }>> {
+async function loadRemoteChampionCatalog(): Promise<
+  Map<number, { alias: string; name: string }>
+> {
   if (!remoteChampionCatalogPromise) {
     const url = new URL(`${communityDragonZhCnBase}/v1/champion-summary.json`);
-    remoteChampionCatalogPromise = requestExternalJson<unknown>(url).then((payload) => {
-      const entries = getNestedArray(payload, []);
-      return new Map(
-        entries
-          .map((entry) => {
-            const record = toRecord(entry);
-            const key = toNumber(record.id);
-            const alias = typeof record.alias === 'string' ? record.alias : '';
-            const rawName = typeof record.name === 'string' ? record.name : alias;
-            const name = rawName === 'None' ? '' : rawName;
-            return key ? [key, { alias, name }] as const : null;
-          })
-          .filter((entry): entry is readonly [number, { alias: string; name: string }] =>
-            Boolean(entry),
-          ),
-      );
-    });
+    remoteChampionCatalogPromise = requestExternalJson<unknown>(url).then(
+      (payload) => {
+        const entries = getNestedArray(payload, []);
+        return new Map(
+          entries
+            .map((entry) => {
+              const record = toRecord(entry);
+              const key = toNumber(record.id);
+              const alias =
+                typeof record.alias === 'string' ? record.alias : '';
+              const rawName =
+                typeof record.name === 'string' ? record.name : alias;
+              const name = rawName === 'None' ? '' : rawName;
+              return key ? ([key, { alias, name }] as const) : null;
+            })
+            .filter(
+              (
+                entry,
+              ): entry is readonly [number, { alias: string; name: string }] =>
+                Boolean(entry),
+            ),
+        );
+      },
+    );
   }
 
   return await remoteChampionCatalogPromise;

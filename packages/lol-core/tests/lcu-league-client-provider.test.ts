@@ -1,6 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ok, type OpggBuildIconDto, type OpggChampionRuneChoiceDto, type Result } from '@league-demacia/shared';
-import { createLcuLeagueClientProvider } from '../src/providers/lcu-league-client-provider';
+import {
+  ok,
+  type OpggBuildIconDto,
+  type OpggChampionRuneChoiceDto,
+  type Result,
+} from '@league-demacia/shared';
+import {
+  createLcuLeagueClientProvider,
+  applyAramMayhemAugmentLocalization,
+  parseAramMayhemAugmentCatalog,
+  parseAramMayhemAugments,
+  parseAramMayhemItems,
+} from '../src/providers/lcu-league-client-provider';
 
 const httpsMockState = vi.hoisted(() => {
   class MockEmitter {
@@ -28,35 +39,42 @@ const httpsMockState = vi.hoisted(() => {
 
   return {
     responses,
-    request: vi.fn((_options: unknown, callback: (response: MockEmitter) => void) => {
-      const request = new MockEmitter() as MockEmitter & {
-        destroy: () => void;
-        end: () => void;
-      };
-      request.destroy = vi.fn();
-      request.end = vi.fn(() => {
-        const nextResponse = responses.shift();
-        if (!nextResponse) {
-          request.emit('error', new Error('Missing mocked HTTPS response.'));
-          return;
-        }
-
-        const response = new MockEmitter() as MockEmitter & {
-          headers: Record<string, string>;
-          resume: () => void;
-          statusCode: number;
+    request: vi.fn(
+      (_options: unknown, callback: (response: MockEmitter) => void) => {
+        const request = new MockEmitter() as MockEmitter & {
+          destroy: () => void;
+          end: () => void;
         };
-        response.headers = nextResponse.headers ?? { 'content-type': 'application/json' };
-        response.resume = vi.fn();
-        response.statusCode = nextResponse.statusCode ?? 200;
+        request.destroy = vi.fn();
+        request.end = vi.fn(() => {
+          const nextResponse = responses.shift();
+          if (!nextResponse) {
+            request.emit('error', new Error('Missing mocked HTTPS response.'));
+            return;
+          }
 
-        callback(response);
-        response.emit('data', Buffer.from(JSON.stringify(nextResponse.body), 'utf8'));
-        response.emit('end');
-      });
+          const response = new MockEmitter() as MockEmitter & {
+            headers: Record<string, string>;
+            resume: () => void;
+            statusCode: number;
+          };
+          response.headers = nextResponse.headers ?? {
+            'content-type': 'application/json',
+          };
+          response.resume = vi.fn();
+          response.statusCode = nextResponse.statusCode ?? 200;
 
-      return request;
-    }),
+          callback(response);
+          response.emit(
+            'data',
+            Buffer.from(JSON.stringify(nextResponse.body), 'utf8'),
+          );
+          response.emit('end');
+        });
+
+        return request;
+      },
+    ),
   };
 });
 
@@ -69,18 +87,26 @@ const childProcessMockState = vi.hoisted(() => {
 
   return {
     responses,
-    execFile: vi.fn((_file: string, _args: string[], optionsOrCallback, maybeCallback) => {
-      const callback =
-        typeof optionsOrCallback === 'function' ? optionsOrCallback : maybeCallback;
-      const response = responses.shift() ?? { stdout: '' };
+    execFile: vi.fn(
+      (_file: string, _args: string[], optionsOrCallback, maybeCallback) => {
+        const callback =
+          typeof optionsOrCallback === 'function'
+            ? optionsOrCallback
+            : maybeCallback;
+        const response = responses.shift() ?? { stdout: '' };
 
-      callback?.(response.error ?? null, response.stdout, response.stderr ?? '');
+        callback?.(
+          response.error ?? null,
+          response.stdout,
+          response.stderr ?? '',
+        );
 
-      return {
-        on: vi.fn(),
-        pid: 1,
-      };
-    }),
+        return {
+          on: vi.fn(),
+          pid: 1,
+        };
+      },
+    ),
   };
 });
 
@@ -122,6 +148,237 @@ async function waitForCondition(assertion: () => void) {
 }
 
 describe('createLcuLeagueClientProvider', () => {
+  it('parses ARAM Mayhem augment recommendations from an OP.GG flight chunk', () => {
+    const html =
+      '<script>self.__next_f.push([1,"payload \\"data\\":[{\\"id\\":1001,\\"name\\":\\"Arcane Surge\\",\\"smallIcon\\":\\"https://example.test/arcane.png\\",\\"desc\\":\\"Spell damage increases.\\",\\"rarity\\":8,\\"performance\\":176,\\"popular\\":42}]"])</script>';
+
+    expect(parseAramMayhemAugments(html)).toEqual([
+      {
+        id: 1001,
+        name: 'Arcane Surge',
+        iconUrl: 'https://example.test/arcane.png',
+        description: 'Spell damage increases.',
+        rarity: 'prismatic',
+        performance: 176,
+        popularity: 42,
+      },
+    ]);
+  });
+
+  it('localizes ARAM Mayhem augment names and tooltip descriptions from Chinese client data', () => {
+    const localized = applyAramMayhemAugmentLocalization(
+      [
+        {
+          id: 73,
+          key: 'ARAM_ShadowRunner',
+          name: 'Shadow Runner',
+          iconUrl: 'https://example.test/shadow.png',
+          rarity: 'silver',
+        },
+      ],
+      {
+        names: new Map([[73, '暗影疾奔']]),
+        strings: {
+          kiwi_shadowrunner_tooltip:
+            '使用冲刺后获得<speed>移动速度</speed>。<br><br>持续@BuffDuration@秒。',
+        },
+      },
+    );
+
+    expect(localized[0]).toMatchObject({
+      name: '暗影疾奔',
+      description: '使用冲刺后获得移动速度。\n\n持续?秒。',
+    });
+  });
+
+  it('strips unresolved CommunityDragon formula tokens from augment descriptions', () => {
+    const localized = applyAramMayhemAugmentLocalization(
+      [
+        {
+          id: 74,
+          key: 'ARAM_ProteinShake',
+          name: 'Protein Shake',
+          iconUrl: 'https://example.test/protein.png',
+          rarity: 'silver',
+        },
+      ],
+      {
+        names: new Map(),
+        strings: {
+          kiwi_proteinshake_tooltip:
+            'Gain%i:scaleHealShield%?% heal and shield power, based on bonus armor and magic resistance.',
+        },
+      },
+    );
+
+    expect(localized[0]).toMatchObject({
+      description:
+        'Gain heal and shield power, based on bonus armor and magic resistance.',
+    });
+  });
+
+  it('builds the standalone ARAM Mayhem catalog without an LCU request', () => {
+    const catalog = parseAramMayhemAugmentCatalog(
+      [
+        {
+          id: 1002,
+          augmentNameId: 'ARAM_ArcaneSurge',
+          nameTRA: '奥术激增',
+          augmentSmallIconPath:
+            '/lol-game-data/assets/ux/cherry/augments/icons/arcane.png',
+          rarity: 'kPrismatic',
+        },
+        {
+          id: -1,
+          augmentNameId: 'ARAM_Invalid',
+          nameTRA: '无效强化',
+          rarity: 'kGold',
+        },
+        {
+          id: 1003,
+          augmentNameId: 'Special_NotAram',
+          nameTRA: '其他模式强化',
+          rarity: 'kGold',
+        },
+      ],
+      { cherry_arcanesurge_tooltip: '获得 <b>额外伤害</b>。' },
+    );
+
+    expect(catalog).toEqual([
+      {
+        id: 1002,
+        key: 'ARAM_ArcaneSurge',
+        name: '奥术激增',
+        iconUrl:
+          'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/ux/cherry/augments/icons/arcane.png',
+        description: '获得 额外伤害。',
+        rarity: 'prismatic',
+      },
+    ]);
+  });
+
+  it('drops augment entries when the localized name is only placeholders and no fallback name exists', () => {
+    const catalog = parseAramMayhemAugmentCatalog(
+      [
+        {
+          id: 1005,
+          augmentNameId: 'ARAM_BackToBasics',
+          nameTRA: '???',
+          augmentSmallIconPath:
+            '/lol-game-data/assets/ux/cherry/augments/icons/back-to-basics.png',
+          rarity: 'kGold',
+        },
+      ],
+      {},
+    );
+
+    expect(catalog).toEqual([]);
+  });
+
+  it('falls back to the default catalog name when the Chinese catalog only returns placeholders', () => {
+    const catalog = parseAramMayhemAugmentCatalog(
+      [
+        {
+          id: 1006,
+          augmentNameId: 'ARAM_ShadowRunner',
+          nameTRA: '？？？',
+          augmentSmallIconPath:
+            '/lol-game-data/assets/ux/cherry/augments/icons/shadow-runner.png',
+          rarity: 'kSilver',
+        },
+      ],
+      {},
+      new Map([[1006, 'Shadow Runner']]),
+    );
+
+    expect(catalog).toEqual([
+      expect.objectContaining({
+        id: 1006,
+        name: 'Shadow Runner',
+      }),
+    ]);
+  });
+
+  it('drops augment entries whose localized and fallback names are both placeholders', () => {
+    const catalog = parseAramMayhemAugmentCatalog(
+      [
+        {
+          id: 1007,
+          augmentNameId: 'ARAM_InvalidPlaceholder',
+          nameTRA: '???',
+          augmentSmallIconPath:
+            '/lol-game-data/assets/ux/cherry/augments/icons/invalid.png',
+          rarity: 'kSilver',
+        },
+      ],
+      {},
+      new Map([[1007, '？？？']]),
+    );
+
+    expect(catalog).toEqual([]);
+  });
+
+  it('loads the standalone ARAM Mayhem catalog without reading the LCU lockfile', async () => {
+    const lockfileReader = { read: vi.fn() };
+    queueExternalJsonResponse([
+      {
+        id: 1004,
+        augmentNameId: 'ARAM_BacktoBasics',
+        nameTRA: '回归基本功',
+        augmentSmallIconPath:
+          '/lol-game-data/assets/ux/cherry/augments/icons/back-to-basics.png',
+        rarity: 'kPrismatic',
+      },
+    ]);
+    queueExternalJsonResponse([
+      {
+        id: 1004,
+        augmentNameId: 'ARAM_BacktoBasics',
+        nameTRA: 'Back to Basics',
+        augmentSmallIconPath:
+          '/lol-game-data/assets/ux/cherry/augments/icons/back-to-basics.png',
+        rarity: 'kPrismatic',
+      },
+    ]);
+    queueExternalJsonResponse({
+      entries: { cherry_backtobasics_tooltip: '移除你的终极技能。' },
+    });
+
+    const provider = createLcuLeagueClientProvider(lockfileReader);
+    const result = await provider.getAramMayhemAugmentCatalog();
+
+    expect(result).toEqual(
+      ok([
+        expect.objectContaining({
+          id: 1004,
+          name: '回归基本功',
+          description: '移除你的终极技能。',
+          rarity: 'prismatic',
+        }),
+      ]),
+    );
+    expect(lockfileReader.read).not.toHaveBeenCalled();
+  });
+
+  it('parses ARAM Mayhem item recommendations from OP.GG build rows', () => {
+    const html =
+      '<script>self.__next_f.push([1,"row \\"starter_items_0\\",{\\"metaId\\":1026,\\"src\\":\\"https://example.test/wand.png\\",\\"alt\\":\\"Blasting Wand\\"} \\"boots_0\\",{\\"metaId\\":3020,\\"src\\":\\"https://example.test/shoes.png\\",\\"alt\\":\\"Sorcerer Shoes\\"} \\"core_items_0\\",{\\"metaId\\":6657,\\"src\\":\\"https://example.test/roa.png\\",\\"alt\\":\\"Rod of Ages\\"}"])</script>';
+
+    const items = parseAramMayhemItems(html);
+    expect(items.starter[0]?.iconDetails[0]).toMatchObject({
+      id: 1026,
+      name: 'Blasting Wand',
+    });
+    expect(items.boots[0]?.iconDetails[0]).toMatchObject({
+      id: 3020,
+      name: 'Sorcerer Shoes',
+    });
+    expect(items.core[0]?.iconDetails[0]).toMatchObject({
+      id: 6657,
+      name: 'Rod of Ages',
+    });
+  });
+
   it('emits gameflow and champ select events from LCU websocket messages', async () => {
     type WebSocketMessageHandler = (message: string) => void;
     let messageHandler: WebSocketMessageHandler | null = null;
@@ -294,6 +551,80 @@ describe('createLcuLeagueClientProvider', () => {
     });
   });
 
+  it('sends game and client tool commands to their LCU endpoints', async () => {
+    const lockfileReader = {
+      read: vi.fn().mockResolvedValue(
+        ok({
+          processName: 'LeagueClientUx',
+          path: 'C:/lockfile',
+          port: 2999,
+          password: 'secret',
+          protocol: 'https',
+        }),
+      ),
+    };
+    const request = vi.fn(async (_lockfile, path: string) => {
+      if (path === '/lol-summoner/v1/summoners') {
+        return [{ puuid: 'target-puuid' }];
+      }
+
+      return {};
+    });
+    const provider = createLcuLeagueClientProvider(lockfileReader, request);
+
+    await expect(provider.reconnectGame()).resolves.toEqual(
+      ok({ completed: true }),
+    );
+    await expect(
+      provider.createPracticeLobby('练习房', 'pass'),
+    ).resolves.toEqual(ok({ completed: true }));
+    await expect(provider.spectateSummoner('目标玩家')).resolves.toEqual(
+      ok({ completed: true }),
+    );
+    await expect(provider.restartLeagueClient()).resolves.toEqual(
+      ok({ completed: true }),
+    );
+
+    expect(request).toHaveBeenCalledWith(
+      expect.anything(),
+      '/lol-gameflow/v1/reconnect',
+      'POST',
+      undefined,
+      undefined,
+    );
+    expect(request).toHaveBeenCalledWith(
+      expect.anything(),
+      '/lol-lobby/v2/lobby',
+      'POST',
+      undefined,
+      expect.objectContaining({
+        customGameLobby: expect.objectContaining({
+          lobbyName: '练习房',
+          lobbyPassword: 'pass',
+        }),
+        isCustom: true,
+      }),
+    );
+    expect(request).toHaveBeenCalledWith(
+      expect.anything(),
+      '/lol-spectator/v1/spectate/launch',
+      'POST',
+      undefined,
+      expect.objectContaining({
+        allowObserveMode: 'ALL',
+        dropInSpectateGameId: '目标玩家',
+        puuid: 'target-puuid',
+      }),
+    );
+    expect(request).toHaveBeenCalledWith(
+      expect.anything(),
+      '/riotclient/kill-and-restart-ux',
+      'POST',
+      undefined,
+      undefined,
+    );
+  });
+
   it('maps current summoner payloads', async () => {
     const lockfileReader = {
       read: vi.fn().mockResolvedValue(
@@ -322,9 +653,158 @@ describe('createLcuLeagueClientProvider', () => {
 
     expect(result.ok).toBe(true);
     if (result.ok && result.data) {
-      expect(result.data.profileIconUrl).toContain('/22.png');
+      expect(result.data.profileIconUrl).toBe(
+        'league-asset://lcu/lol-game-data/assets/v1/profile-icons/22.jpg',
+      );
       expect(result.data.xpSinceLastLevel).toBe(50);
     }
+  });
+
+  it('loads and updates profile customization through LCU profile endpoints', async () => {
+    const lockfileReader = {
+      read: vi.fn().mockResolvedValue(
+        ok({
+          processName: 'LeagueClientUx',
+          path: 'C:/lockfile',
+          port: 2999,
+          password: 'secret',
+          protocol: 'https',
+        }),
+      ),
+    };
+    const calls: Array<{ body?: unknown; method?: string; path: string }> = [];
+    const request = vi.fn(
+      async (
+        _lockfile,
+        path: string,
+        method?: string,
+        _params?: unknown,
+        body?: unknown,
+      ) => {
+        calls.push({ body, method, path });
+        if (path === '/lol-chat/v1/me') {
+          return {
+            availability: 'online',
+            id: 'chat-id',
+            lol: { rankedLeagueDivision: 'II', rankedLeagueTier: 'GOLD' },
+            statusMessage: '旧签名',
+          };
+        }
+
+        if (path === '/lol-summoner/v1/current-summoner/summoner-profile') {
+          return { backgroundSkinId: 1003 };
+        }
+
+        return {};
+      },
+    );
+    const provider = createLcuLeagueClientProvider(lockfileReader, request);
+
+    await expect(provider.getProfileCustomization()).resolves.toEqual(
+      ok({
+        signature: '旧签名',
+        availability: 'online',
+        backgroundSkinId: 1003,
+        rankedLeagueTier: 'GOLD',
+        rankedLeagueDivision: 'II',
+      }),
+    );
+    calls.length = 0;
+
+    await expect(
+      provider.updateProfileCustomization({
+        signature: '新的个人签名',
+        availability: 'dnd',
+        backgroundSkinId: 2001,
+        rankedLeagueTier: 'DIAMOND',
+        rankedLeagueDivision: 'IV',
+      }),
+    ).resolves.toEqual(
+      ok({
+        signature: '新的个人签名',
+        availability: 'dnd',
+        backgroundSkinId: 2001,
+        rankedLeagueTier: 'DIAMOND',
+        rankedLeagueDivision: 'IV',
+      }),
+    );
+    expect(calls).toEqual([
+      {
+        body: undefined,
+        method: undefined,
+        path: '/lol-chat/v1/me',
+      },
+      {
+        body: undefined,
+        method: undefined,
+        path: '/lol-summoner/v1/current-summoner/summoner-profile',
+      },
+      {
+        body: {
+          availability: 'dnd',
+          id: 'chat-id',
+          lol: {
+            rankedLeagueDivision: 'IV',
+            rankedLeagueTier: 'DIAMOND',
+          },
+          statusMessage: '新的个人签名',
+        },
+        method: 'PUT',
+        path: '/lol-chat/v1/me',
+      },
+      {
+        body: { key: 'backgroundSkinId', value: 2001 },
+        method: 'POST',
+        path: '/lol-summoner/v1/current-summoner/summoner-profile',
+      },
+    ]);
+  });
+
+  it('clears profile challenge tokens and the equipped profile border', async () => {
+    const lockfileReader = {
+      read: vi.fn().mockResolvedValue(
+        ok({
+          processName: 'LeagueClientUx',
+          path: 'C:/lockfile',
+          port: 2999,
+          password: 'secret',
+          protocol: 'https',
+        }),
+      ),
+    };
+    const calls: Array<{ body?: unknown; method?: string; path: string }> = [];
+    const request = vi.fn(
+      async (
+        _lockfile,
+        path: string,
+        method?: string,
+        _params?: unknown,
+        body?: unknown,
+      ) => {
+        calls.push({ body, method, path });
+        return {};
+      },
+    );
+    const provider = createLcuLeagueClientProvider(lockfileReader, request);
+
+    await expect(provider.clearProfileChallengeTokens()).resolves.toEqual(
+      ok({ completed: true }),
+    );
+    await expect(provider.clearProfileBorder()).resolves.toEqual(
+      ok({ completed: true }),
+    );
+    expect(calls).toEqual([
+      {
+        body: { challengeIds: [] },
+        method: 'POST',
+        path: '/lol-challenges/v1/update-player-preferences',
+      },
+      {
+        body: [],
+        method: 'PUT',
+        path: '/lol-banners/v1/current-summoner/flags/equipped',
+      },
+    ]);
   });
 
   it('maps ranked queues including tft', async () => {
@@ -442,7 +922,9 @@ describe('createLcuLeagueClientProvider', () => {
       expect(result.data.entries[0]?.cs).toBe(192);
       expect(result.data.entries[0]?.goldEarned).toBe(14321);
       expect(result.data.entries[0]?.championName).toBe('Zed');
-      expect(result.data.entries[0]?.championIconUrl).toContain('/champion-icons/238.png');
+      expect(result.data.entries[0]?.championIconUrl).toBe(
+        'league-avatar://local/238.png',
+      );
       expect(result.data.entries[0]?.spellIconUrls).toHaveLength(2);
       expect(result.data.entries[0]?.runeIconUrl).toBeTruthy();
       expect(result.data.entries[0]?.championLevel).toBe(18);
@@ -633,7 +1115,10 @@ describe('createLcuLeagueClientProvider', () => {
     });
 
     const provider = createLcuLeagueClientProvider(lockfileReader, request);
-    const result = await provider.getMatchHistoryDetailById('detail-1', 'puuid');
+    const result = await provider.getMatchHistoryDetailById(
+      'detail-1',
+      'puuid',
+    );
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -663,71 +1148,81 @@ describe('createLcuLeagueClientProvider', () => {
       ),
     };
 
-    const request = vi.fn(async (_lockfile, path: string, method?: string, params?: Record<string, string>) => {
-      if (path === '/lol-match-history/v1/games/detail-hidden') {
-        return {
-          json: {
-            gameId: 'detail-hidden',
-            queueId: 450,
-            mapId: 12,
-            gameCreation: 1710000000000,
-            gameDuration: 1320,
-            participantIdentities: [
-              {
-                participantId: 1,
-                player: {
-                  puuid: 'hidden-puuid',
-                  gameName: 'Hidden',
-                  tagLine: 'CN1',
-                  summonerName: 'Hidden',
+    const request = vi.fn(
+      async (
+        _lockfile,
+        path: string,
+        method?: string,
+        params?: Record<string, string>,
+      ) => {
+        if (path === '/lol-match-history/v1/games/detail-hidden') {
+          return {
+            json: {
+              gameId: 'detail-hidden',
+              queueId: 450,
+              mapId: 12,
+              gameCreation: 1710000000000,
+              gameDuration: 1320,
+              participantIdentities: [
+                {
+                  participantId: 1,
+                  player: {
+                    puuid: 'hidden-puuid',
+                    gameName: 'Hidden',
+                    tagLine: 'CN1',
+                    summonerName: 'Hidden',
+                  },
                 },
-              },
-            ],
-            participants: [
-              {
-                participantId: 1,
-                teamId: 100,
-                championId: 238,
-                spell1Id: 4,
-                spell2Id: 14,
-                stats: {
-                  champLevel: 18,
-                  kills: 3,
-                  deaths: 4,
-                  assists: 5,
-                  win: true,
-                  item0: 6692,
-                  totalMinionsKilled: 33,
-                  neutralMinionsKilled: 0,
-                  goldEarned: 8000,
+              ],
+              participants: [
+                {
+                  participantId: 1,
+                  teamId: 100,
+                  championId: 238,
+                  spell1Id: 4,
+                  spell2Id: 14,
+                  stats: {
+                    champLevel: 18,
+                    kills: 3,
+                    deaths: 4,
+                    assists: 5,
+                    win: true,
+                    item0: 6692,
+                    totalMinionsKilled: 33,
+                    neutralMinionsKilled: 0,
+                    goldEarned: 8000,
+                  },
                 },
-              },
-            ],
-            teams: [{ teamId: 100, win: 'Win' }],
-          },
-        };
-      }
+              ],
+              teams: [{ teamId: 100, win: 'Win' }],
+            },
+          };
+        }
 
-      if (
-        path === '/lol-match-history/v1/products/lol/hidden-puuid/matches' &&
-        method === 'GET' &&
-        params?.begIndex === '0' &&
-        params?.endIndex === '0'
-      ) {
-        throw {
-          code: 'LEAGUE_LCU_REQUEST_FAILED',
-          details: {
-            status: 403,
-            body: '{"message":"privacy hidden"}',
-          },
-        };
-      }
+        if (
+          path === '/lol-match-history/v1/products/lol/hidden-puuid/matches' &&
+          method === 'GET' &&
+          params?.begIndex === '0' &&
+          params?.endIndex === '0'
+        ) {
+          throw {
+            code: 'LEAGUE_LCU_REQUEST_FAILED',
+            details: {
+              status: 403,
+              body: '{"message":"privacy hidden"}',
+            },
+          };
+        }
 
-      return [];
-    });
+        return [];
+      },
+    );
 
     const provider = createLcuLeagueClientProvider(lockfileReader, request);
-    const result = await provider.getMatchHistoryDetailById('detail-hidden', 'hidden-puuid');
+    const result = await provider.getMatchHistoryDetailById(
+      'detail-hidden',
+      'hidden-puuid',
+    );
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -954,7 +1449,9 @@ describe('createLcuLeagueClientProvider', () => {
             },
           ],
         },
-        summoner_spells: [{ ids: [4, 14], win: 114, play: 240, pick_rate: 0.5955 }],
+        summoner_spells: [
+          { ids: [4, 14], win: 114, play: 240, pick_rate: 0.5955 },
+        ],
         rune_pages: [
           {
             primary_rune_ids: [8112, 8126, 8140, 8105],
@@ -981,9 +1478,13 @@ describe('createLcuLeagueClientProvider', () => {
             ],
           },
         ],
-        starter_items: [{ ids: [1056, 2003, 2003], play: 368, win: 180, pick_rate: 0.9787 }],
+        starter_items: [
+          { ids: [1056, 2003, 2003], play: 368, win: 180, pick_rate: 0.9787 },
+        ],
         boots: [{ ids: [3020], play: 207, win: 102, pick_rate: 0.5734 }],
-        core_items: [{ ids: [3118, 3152, 4645], play: 46, win: 20, pick_rate: 0.2323 }],
+        core_items: [
+          { ids: [3118, 3152, 4645], play: 46, win: 20, pick_rate: 0.2323 },
+        ],
         last_items: [
           { ids: [3118], play: 334, win: 161, pick_rate: 0.9076 },
           { ids: [3152], play: 223, win: 113, pick_rate: 0.606 },
@@ -1002,51 +1503,60 @@ describe('createLcuLeagueClientProvider', () => {
         id: 4,
         name: 'Flash',
         description: 'Teleports you a short distance toward your cursor.',
-        iconPath: '/lol-game-data/assets/DATA/Spells/Icons2D/Summoner_flash.png',
+        iconPath:
+          '/lol-game-data/assets/DATA/Spells/Icons2D/Summoner_flash.png',
       },
       {
         id: 14,
         name: 'Ignite',
         description: 'Ignites target enemy champion.',
-        iconPath: '/lol-game-data/assets/DATA/Spells/Icons2D/SummonerIgnite.png',
+        iconPath:
+          '/lol-game-data/assets/DATA/Spells/Icons2D/SummonerIgnite.png',
       },
     ]);
     queueExternalJsonResponse([
       {
         id: 8112,
         name: 'Electrocute',
-        shortDesc: 'Hitting a champion with 3 attacks or abilities deals adaptive damage.',
-        iconPath: '/lol-game-data/assets/v1/perk-images/Styles/Domination/Electrocute/Electrocute.png',
+        shortDesc:
+          'Hitting a champion with 3 attacks or abilities deals adaptive damage.',
+        iconPath:
+          '/lol-game-data/assets/v1/perk-images/Styles/Domination/Electrocute/Electrocute.png',
       },
       {
         id: 8126,
         name: 'Cheap Shot',
         shortDesc: 'Deal bonus true damage to impaired champions.',
-        iconPath: '/lol-game-data/assets/v1/perk-images/Styles/Domination/CheapShot/CheapShot.png',
+        iconPath:
+          '/lol-game-data/assets/v1/perk-images/Styles/Domination/CheapShot/CheapShot.png',
       },
       {
         id: 8140,
         name: 'Grisly Mementos',
         shortDesc: 'Gain trinket haste from takedowns.',
-        iconPath: '/lol-game-data/assets/v1/perk-images/Styles/Domination/GrislyMementos/GrislyMementos.png',
+        iconPath:
+          '/lol-game-data/assets/v1/perk-images/Styles/Domination/GrislyMementos/GrislyMementos.png',
       },
       {
         id: 8105,
         name: 'Relentless Hunter',
         shortDesc: 'Gain out of combat Move Speed.',
-        iconPath: '/lol-game-data/assets/v1/perk-images/Styles/Domination/RelentlessHunter/RelentlessHunter.png',
+        iconPath:
+          '/lol-game-data/assets/v1/perk-images/Styles/Domination/RelentlessHunter/RelentlessHunter.png',
       },
       {
         id: 8224,
         name: 'Axiom Arcanist',
         shortDesc: 'Your ultimate has increased damage, healing, or shielding.',
-        iconPath: '/lol-game-data/assets/v1/perk-images/Styles/Sorcery/AxiomArcanist/AxiomArcanist.png',
+        iconPath:
+          '/lol-game-data/assets/v1/perk-images/Styles/Sorcery/AxiomArcanist/AxiomArcanist.png',
       },
       {
         id: 8233,
         name: 'Scorch',
         shortDesc: 'Your next ability hit sets champions on fire.',
-        iconPath: '/lol-game-data/assets/v1/perk-images/Styles/Sorcery/Scorch/Scorch.png',
+        iconPath:
+          '/lol-game-data/assets/v1/perk-images/Styles/Sorcery/Scorch/Scorch.png',
       },
     ]);
     queueExternalJsonResponse([
@@ -1054,34 +1564,41 @@ describe('createLcuLeagueClientProvider', () => {
         id: 3118,
         name: 'Malignance',
         description: '<mainText>Ultimate haste item.</mainText>',
-        iconPath: '/lol-game-data/assets/ASSETS/Items/Icons2D/3118_Mage_T4_Malignance.png',
+        iconPath:
+          '/lol-game-data/assets/ASSETS/Items/Icons2D/3118_Mage_T4_Malignance.png',
       },
       {
         id: 3152,
         name: 'Hextech Rocketbelt',
         description: '<mainText>Dash forward.</mainText>',
-        iconPath: '/lol-game-data/assets/ASSETS/Items/Icons2D/3152_Mage_T3_RocketBelt.png',
+        iconPath:
+          '/lol-game-data/assets/ASSETS/Items/Icons2D/3152_Mage_T3_RocketBelt.png',
       },
       {
         id: 4645,
         name: 'Shadowflame',
-        description: '<mainText>Magic damage crits low health targets.</mainText>',
-        iconPath: '/lol-game-data/assets/ASSETS/Items/Icons2D/4645_Mage_T3_Shadowflame.png',
+        description:
+          '<mainText>Magic damage crits low health targets.</mainText>',
+        iconPath:
+          '/lol-game-data/assets/ASSETS/Items/Icons2D/4645_Mage_T3_Shadowflame.png',
       },
       {
         id: 1056,
-        name: 'Doran\'s Ring',
-        iconPath: '/lol-game-data/assets/ASSETS/Items/Icons2D/1056_Mage_T1_DoransRing.png',
+        name: "Doran's Ring",
+        iconPath:
+          '/lol-game-data/assets/ASSETS/Items/Icons2D/1056_Mage_T1_DoransRing.png',
       },
       {
         id: 2003,
         name: 'Health Potion',
-        iconPath: '/lol-game-data/assets/ASSETS/Items/Icons2D/2003_Class_T1_HealthPotion.png',
+        iconPath:
+          '/lol-game-data/assets/ASSETS/Items/Icons2D/2003_Class_T1_HealthPotion.png',
       },
       {
         id: 3020,
-        name: 'Sorcerer\'s Shoes',
-        iconPath: '/lol-game-data/assets/ASSETS/Items/Icons2D/3020_Mage_T2_SorcerersShoes.png',
+        name: "Sorcerer's Shoes",
+        iconPath:
+          '/lol-game-data/assets/ASSETS/Items/Icons2D/3020_Mage_T2_SorcerersShoes.png',
       },
     ]);
     queueExternalJsonResponse([
@@ -1114,8 +1631,10 @@ describe('createLcuLeagueClientProvider', () => {
           {
             id: 8112,
             name: '电刑',
-            shortDesc: '用 3 次独立的攻击或技能命中一名英雄时造成额外自适应伤害。',
-            iconPath: '/lol-game-data/assets/v1/perk-images/Styles/Domination/Electrocute/Electrocute.png',
+            shortDesc:
+              '用 3 次独立的攻击或技能命中一名英雄时造成额外自适应伤害。',
+            iconPath:
+              '/lol-game-data/assets/v1/perk-images/Styles/Domination/Electrocute/Electrocute.png',
           },
         ];
       }
@@ -1125,7 +1644,8 @@ describe('createLcuLeagueClientProvider', () => {
           {
             id: 8100,
             name: 'Domination',
-            iconPath: '/lol-game-data/assets/v1/perk-images/Styles/Domination/Domination.png',
+            iconPath:
+              '/lol-game-data/assets/v1/perk-images/Styles/Domination/Domination.png',
             slots: [
               {
                 perks: [8112, 8124, 8128],
@@ -1147,7 +1667,8 @@ describe('createLcuLeagueClientProvider', () => {
           {
             id: 8200,
             name: 'Sorcery',
-            iconPath: '/lol-game-data/assets/v1/perk-images/Styles/Sorcery/Sorcery.png',
+            iconPath:
+              '/lol-game-data/assets/v1/perk-images/Styles/Sorcery/Sorcery.png',
             slots: [
               {
                 perks: [8214, 8229, 8230],
@@ -1173,7 +1694,13 @@ describe('createLcuLeagueClientProvider', () => {
     });
 
     const provider = createLcuLeagueClientProvider(lockfileReader, request);
-    const result = await provider.getOpggChampionBuild('kr', 'ranked', 'emerald_plus', 'mid', 1);
+    const result = await provider.getOpggChampionBuild(
+      'kr',
+      'ranked',
+      'emerald_plus',
+      'mid',
+      1,
+    );
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -1184,30 +1711,45 @@ describe('createLcuLeagueClientProvider', () => {
         id: 4,
         name: 'Flash',
         iconUrl:
-          'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/data/spells/icons2d/summoner_flash.png',
+          'league-asset://lcu/lol-game-data/assets/DATA/Spells/Icons2D/Summoner_flash.png',
       });
-      expect(result.data.runes[0]?.ids).toEqual([8112, 8126, 8140, 8105, 8224, 8233, 5008, 5008, 5001]);
+      expect(result.data.runes[0]?.ids).toEqual([
+        8112, 8126, 8140, 8105, 8224, 8233, 5008, 5008, 5001,
+      ]);
       expect(result.data.runes[0]?.iconDetails[0]).toMatchObject({
         id: 8112,
         name: '电刑',
-        description: '用 3 次独立的攻击或技能命中一名英雄时造成额外自适应伤害。',
+        description:
+          '用 3 次独立的攻击或技能命中一名英雄时造成额外自适应伤害。',
       });
       const runeChoice = result.data.runes[0] as OpggChampionRuneChoiceDto;
       expect(runeChoice.primaryIds).toEqual([8112, 8126, 8140, 8105]);
       expect(runeChoice.secondaryIds).toEqual([8224, 8233]);
       expect(runeChoice.statModIds).toEqual([5008, 5008, 5001]);
-      expect(runeChoice.primaryTree?.slots.map((slot: OpggBuildIconDto[]) => slot.map((icon) => icon.id))).toEqual([
+      expect(
+        runeChoice.primaryTree?.slots.map((slot: OpggBuildIconDto[]) =>
+          slot.map((icon) => icon.id),
+        ),
+      ).toEqual([
         [8112, 8124, 8128],
         [8126, 8139, 8143],
         [8140, 8138, 8136],
         [8105, 8134, 8106],
       ]);
-      expect(runeChoice.secondaryTree?.slots.map((slot: OpggBuildIconDto[]) => slot.map((icon) => icon.id))).toEqual([
+      expect(
+        runeChoice.secondaryTree?.slots.map((slot: OpggBuildIconDto[]) =>
+          slot.map((icon) => icon.id),
+        ),
+      ).toEqual([
         [8224, 8226, 8275],
         [8210, 8234, 8233],
         [8237, 8232, 8236],
       ]);
-      expect(runeChoice.statModSlots.map((slot: OpggBuildIconDto[]) => slot.map((icon) => icon.id))).toEqual([
+      expect(
+        runeChoice.statModSlots.map((slot: OpggBuildIconDto[]) =>
+          slot.map((icon) => icon.id),
+        ),
+      ).toEqual([
         [5005, 5008, 5007],
         [5008, 5002, 5003],
         [5011, 5001, 5002],
@@ -1215,19 +1757,17 @@ describe('createLcuLeagueClientProvider', () => {
       expect(result.data.runes[0]?.primaryStyleName).toBe('Domination');
       expect(result.data.runes[0]?.secondaryStyleName).toBe('Sorcery');
       expect(result.data.runes[0]?.primaryStyleIconUrl).toBe(
-        'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/perk-images/styles/domination/domination.png',
+        'league-asset://lcu/lol-game-data/assets/v1/perk-images/Styles/Domination/Domination.png',
       );
       expect(result.data.runes[0]?.secondaryStyleIconUrl).toBe(
-        'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/perk-images/styles/sorcery/sorcery.png',
+        'league-asset://lcu/lol-game-data/assets/v1/perk-images/Styles/Sorcery/Sorcery.png',
       );
       expect(result.data.skills?.masteries).toEqual(['Q', 'W', 'E']);
       expect(result.data.skills?.order).toEqual(['Q', 'W', 'E', 'Q', 'Q', 'R']);
       expect(result.data.items.last).toHaveLength(2);
-      expect(result.data.items.routes[0]?.iconDetails.map((icon) => icon.name)).toEqual([
-        'Malignance',
-        'Hextech Rocketbelt',
-        'Shadowflame',
-      ]);
+      expect(
+        result.data.items.routes[0]?.iconDetails.map((icon) => icon.name),
+      ).toEqual(['Malignance', 'Hextech Rocketbelt', 'Shadowflame']);
       expect(result.data.counters.weakAgainst[0]).toMatchObject({
         name: '卡特琳娜',
         games: 134,
@@ -1254,20 +1794,28 @@ describe('createLcuLeagueClientProvider', () => {
       ),
     };
     const calls: Array<{ body?: unknown; method?: string; path: string }> = [];
-    const request = vi.fn(async (_lockfile, path: string, method?: string, _params?: unknown, body?: unknown) => {
-      calls.push({ body, method, path });
-      if (path === '/lol-perks/v1/currentpage') {
-        return {
-          id: 7,
-          current: true,
-          isEditable: true,
-          isDeletable: true,
-          name: '旧符文页',
-        };
-      }
+    const request = vi.fn(
+      async (
+        _lockfile,
+        path: string,
+        method?: string,
+        _params?: unknown,
+        body?: unknown,
+      ) => {
+        calls.push({ body, method, path });
+        if (path === '/lol-perks/v1/currentpage') {
+          return {
+            id: 7,
+            current: true,
+            isEditable: true,
+            isDeletable: true,
+            name: '旧符文页',
+          };
+        }
 
-      return {};
-    });
+        return {};
+      },
+    );
 
     const provider = createLcuLeagueClientProvider(lockfileReader, request);
     const result = await provider.applyRunePage({
@@ -1292,7 +1840,9 @@ describe('createLcuLeagueClientProvider', () => {
           isTemporary: false,
           name: '不祥之刃 OP.GG',
           primaryStyleId: 8100,
-          selectedPerkIds: [8112, 8126, 8140, 8105, 8224, 8233, 5008, 5008, 5001],
+          selectedPerkIds: [
+            8112, 8126, 8140, 8105, 8224, 8233, 5008, 5008, 5001,
+          ],
           subStyleId: 8200,
         },
         method: 'PUT',
@@ -1314,17 +1864,25 @@ describe('createLcuLeagueClientProvider', () => {
       ),
     };
     const calls: Array<{ body?: unknown; method?: string; path: string }> = [];
-    const request = vi.fn(async (_lockfile, path: string, method?: string, _params?: unknown, body?: unknown) => {
-      calls.push({ body, method, path });
-      if (path === '/lol-perks/v1/pages' && method === 'POST') {
-        return {
-          id: 9,
-          isEditable: true,
-        };
-      }
+    const request = vi.fn(
+      async (
+        _lockfile,
+        path: string,
+        method?: string,
+        _params?: unknown,
+        body?: unknown,
+      ) => {
+        calls.push({ body, method, path });
+        if (path === '/lol-perks/v1/pages' && method === 'POST') {
+          return {
+            id: 9,
+            isEditable: true,
+          };
+        }
 
-      return {};
-    });
+        return {};
+      },
+    );
 
     const provider = createLcuLeagueClientProvider(lockfileReader, request);
     const result = await provider.applyRunePage({
@@ -1348,13 +1906,60 @@ describe('createLcuLeagueClientProvider', () => {
           primaryStyleId: 8100,
           isRecommendationOverride: false,
           isTemporary: false,
-          selectedPerkIds: [8112, 8126, 8140, 8105, 8224, 8233, 5008, 5008, 5001],
+          selectedPerkIds: [
+            8112, 8126, 8140, 8105, 8224, 8233, 5008, 5008, 5001,
+          ],
           subStyleId: 8200,
         },
         method: 'POST',
         path: '/lol-perks/v1/pages',
       },
     ]);
+  });
+
+  it('returns a sorted champion catalog without the client placeholder champion', async () => {
+    const lockfileReader = {
+      read: vi.fn().mockResolvedValue(
+        ok({
+          processName: 'LeagueClientUx',
+          path: 'C:/lockfile',
+          port: 2999,
+          password: 'secret',
+          protocol: 'https',
+        }),
+      ),
+    };
+    const request = vi.fn(async (_lockfile, path: string) => {
+      if (path === '/lol-game-data/assets/v1/champion-summary.json') {
+        return [
+          { id: -1, name: 'None', alias: 'None' },
+          {
+            id: 103,
+            name: '阿狸',
+            alias: 'Ahri',
+            squarePortraitPath:
+              '/lol-game-data/assets/v1/champion-icons/103.png',
+          },
+          { id: 1, name: '安妮', alias: 'Annie' },
+        ];
+      }
+
+      return [];
+    });
+    const provider = createLcuLeagueClientProvider(lockfileReader, request);
+    const result = await provider.getChampionCatalog();
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.map((champion) => champion.name)).toEqual([
+        '阿狸',
+        '安妮',
+      ]);
+      expect(result.data[0]).toMatchObject({
+        championId: 103,
+        iconUrl: expect.stringContaining('/champion-icons/103.png'),
+      });
+    }
   });
 
   it('accepts champion select trade and position swap requests', async () => {
@@ -1375,7 +1980,7 @@ describe('createLcuLeagueClientProvider', () => {
       if (path === '/lol-champ-select/v1/session') {
         return {
           positionSwaps: [
-            { id: 21, state: 'AVAILABLE' },
+            { id: 21, state: 'RECEIVED' },
             { id: 22, state: 'INVALID' },
           ],
           trades: [
@@ -1389,13 +1994,19 @@ describe('createLcuLeagueClientProvider', () => {
     });
 
     const provider = createLcuLeagueClientProvider(lockfileReader, request);
-    const result = await provider.acceptChampionSelectTradeRequests();
+    const result = await provider.acceptChampionSelectTradeRequests({
+      acceptChampionTrades: true,
+      acceptPositionSwaps: true,
+    });
 
     expect(result).toEqual(ok({ attempted: 2, completed: 2 }));
     expect(calls).toEqual([
       { method: undefined, path: '/lol-champ-select/v1/session' },
       { method: 'POST', path: '/lol-champ-select/v1/session/trades/11/accept' },
-      { method: 'POST', path: '/lol-champ-select/v1/session/position-swaps/21/accept' },
+      {
+        method: 'POST',
+        path: '/lol-champ-select/v1/session/position-swaps/21/accept',
+      },
     ]);
   });
 
@@ -1412,27 +2023,35 @@ describe('createLcuLeagueClientProvider', () => {
       ),
     };
     const calls: Array<{ body?: unknown; method?: string; path: string }> = [];
-    const request = vi.fn(async (_lockfile, path: string, method?: string, _params?: unknown, body?: unknown) => {
-      calls.push({ body, method, path });
-      if (path === '/lol-champ-select/v1/session') {
-        return {
-          actions: [
-            [
-              {
-                actorCellId: 3,
-                completed: false,
-                id: 101,
-                isInProgress: true,
-                type: 'pick',
-              },
+    const request = vi.fn(
+      async (
+        _lockfile,
+        path: string,
+        method?: string,
+        _params?: unknown,
+        body?: unknown,
+      ) => {
+        calls.push({ body, method, path });
+        if (path === '/lol-champ-select/v1/session') {
+          return {
+            actions: [
+              [
+                {
+                  actorCellId: 3,
+                  completed: false,
+                  id: 101,
+                  isInProgress: true,
+                  type: 'pick',
+                },
+              ],
             ],
-          ],
-          localPlayerCellId: 3,
-        };
-      }
+            localPlayerCellId: 3,
+          };
+        }
 
-      return {};
-    });
+        return {};
+      },
+    );
 
     const provider = createLcuLeagueClientProvider(lockfileReader, request);
     const result = await provider.hoverChampion(103);
@@ -1452,6 +2071,375 @@ describe('createLcuLeagueClientProvider', () => {
     ]);
   });
 
+  it('bans the configured position-specific champion when the local ban action begins', async () => {
+    const lockfileReader = {
+      read: vi.fn().mockResolvedValue(
+        ok({
+          processName: 'LeagueClientUx',
+          path: 'C:/lockfile',
+          port: 2999,
+          password: 'secret',
+          protocol: 'https',
+        }),
+      ),
+    };
+    const calls: Array<{ body?: unknown; method?: string; path: string }> = [];
+    const request = vi.fn(
+      async (
+        _lockfile,
+        path: string,
+        method?: string,
+        _params?: unknown,
+        body?: unknown,
+      ) => {
+        calls.push({ body, method, path });
+        if (path === '/lol-champ-select/v1/session') {
+          return {
+            actions: [
+              [
+                {
+                  actorCellId: 3,
+                  completed: false,
+                  id: 301,
+                  isInProgress: true,
+                  type: 'ban',
+                },
+              ],
+            ],
+            localPlayerCellId: 3,
+            myTeam: [{ cellId: 3, selectedPosition: 'MIDDLE' }],
+          };
+        }
+
+        return {};
+      },
+    );
+    const provider = createLcuLeagueClientProvider(lockfileReader, request);
+
+    await expect(
+      provider.banPreferredChampion(
+        {
+          defaultChampionId: 157,
+          championIdByPosition: {
+            TOP: null,
+            JUNGLE: null,
+            MIDDLE: 238,
+            BOTTOM: null,
+            UTILITY: null,
+          },
+        },
+        0,
+        false,
+      ),
+    ).resolves.toEqual(
+      ok({ actionId: 301, championId: 238, attempted: 1, completed: 1 }),
+    );
+    expect(calls).toEqual([
+      {
+        body: undefined,
+        method: undefined,
+        path: '/lol-champ-select/v1/session',
+      },
+      {
+        body: { championId: 238, completed: true },
+        method: 'PATCH',
+        path: '/lol-champ-select/v1/session/actions/301',
+      },
+    ]);
+  });
+
+  it('leaves the ban empty when a teammate has preselected the configured champion', async () => {
+    const lockfileReader = {
+      read: vi.fn().mockResolvedValue(
+        ok({
+          processName: 'LeagueClientUx',
+          path: 'C:/lockfile',
+          port: 2999,
+          password: 'secret',
+          protocol: 'https',
+        }),
+      ),
+    };
+    const calls: Array<{ body?: unknown; method?: string; path: string }> = [];
+    const request = vi.fn(
+      async (
+        _lockfile,
+        path: string,
+        method?: string,
+        _params?: unknown,
+        body?: unknown,
+      ) => {
+        calls.push({ body, method, path });
+        if (path === '/lol-champ-select/v1/session') {
+          return {
+            actions: [
+              [
+                {
+                  actorCellId: 3,
+                  completed: false,
+                  id: 302,
+                  isInProgress: true,
+                  type: 'ban',
+                },
+              ],
+            ],
+            localPlayerCellId: 3,
+            myTeam: [
+              { cellId: 3, selectedPosition: 'MIDDLE' },
+              { cellId: 4, championId: 238, selectedPosition: 'TOP' },
+            ],
+          };
+        }
+
+        return {};
+      },
+    );
+    const provider = createLcuLeagueClientProvider(lockfileReader, request);
+
+    await expect(
+      provider.banPreferredChampion(
+        {
+          defaultChampionId: 157,
+          championIdByPosition: {
+            TOP: null,
+            JUNGLE: null,
+            MIDDLE: 238,
+            BOTTOM: null,
+            UTILITY: null,
+          },
+        },
+        0,
+        true,
+      ),
+    ).resolves.toEqual(
+      ok({ actionId: 302, championId: 238, attempted: 0, completed: 0 }),
+    );
+    expect(calls).toEqual([
+      {
+        body: undefined,
+        method: undefined,
+        path: '/lol-champ-select/v1/session',
+      },
+    ]);
+  });
+
+  it('prefers the configured position pool and skips champions already banned', async () => {
+    const lockfileReader = {
+      read: vi.fn().mockResolvedValue(
+        ok({
+          processName: 'LeagueClientUx',
+          path: 'C:/lockfile',
+          port: 2999,
+          password: 'secret',
+          protocol: 'https',
+        }),
+      ),
+    };
+    const calls: Array<{ body?: unknown; method?: string; path: string }> = [];
+    const request = vi.fn(
+      async (
+        _lockfile,
+        path: string,
+        method?: string,
+        _params?: unknown,
+        body?: unknown,
+      ) => {
+        calls.push({ body, method, path });
+        if (path === '/lol-champ-select/v1/session') {
+          return {
+            actions: [
+              [
+                {
+                  actorCellId: 3,
+                  completed: false,
+                  id: 101,
+                  isInProgress: true,
+                  type: 'pick',
+                },
+                {
+                  championId: 103,
+                  completed: true,
+                  id: 88,
+                  type: 'ban',
+                },
+              ],
+            ],
+            localPlayerCellId: 3,
+            myTeam: [{ cellId: 3, selectedPosition: 'TOP' }],
+          };
+        }
+
+        if (path === '/lol-champ-select/v1/pickable-champion-ids') {
+          return [1, 103];
+        }
+
+        return {};
+      },
+    );
+    const provider = createLcuLeagueClientProvider(lockfileReader, request);
+
+    await expect(
+      provider.hoverPreferredChampion(
+        {
+          defaultChampionIds: [22],
+          championIdsByPosition: {
+            TOP: [103, 1],
+            JUNGLE: [],
+            MIDDLE: [],
+            BOTTOM: [],
+            UTILITY: [],
+          },
+        },
+        false,
+      ),
+    ).resolves.toEqual(
+      ok({ actionId: 101, championId: 1, attempted: 1, completed: 1 }),
+    );
+    expect(calls).toEqual([
+      {
+        body: undefined,
+        method: undefined,
+        path: '/lol-champ-select/v1/session',
+      },
+      {
+        body: undefined,
+        method: undefined,
+        path: '/lol-champ-select/v1/pickable-champion-ids',
+      },
+      {
+        body: { championId: 1 },
+        method: 'PATCH',
+        path: '/lol-champ-select/v1/session/actions/101',
+      },
+    ]);
+  });
+
+  it('locks the automatically hovered champion as the pick timer expires', async () => {
+    const lockfileReader = {
+      read: vi.fn().mockResolvedValue(
+        ok({
+          processName: 'LeagueClientUx',
+          path: 'C:/lockfile',
+          port: 2999,
+          password: 'secret',
+          protocol: 'https',
+        }),
+      ),
+    };
+    const calls: Array<{ body?: unknown; method?: string; path: string }> = [];
+    const request = vi.fn(
+      async (
+        _lockfile,
+        path: string,
+        method?: string,
+        _params?: unknown,
+        body?: unknown,
+      ) => {
+        calls.push({ body, method, path });
+        if (path === '/lol-champ-select/v1/session') {
+          return {
+            actions: [
+              [
+                {
+                  actorCellId: 3,
+                  championId: 103,
+                  completed: false,
+                  id: 102,
+                  isInProgress: true,
+                  type: 'pick',
+                },
+              ],
+            ],
+            localPlayerCellId: 3,
+            timer: { adjustedTimeLeftInPhase: 1200 },
+          };
+        }
+
+        if (path === '/lol-champ-select/v1/pickable-champion-ids') {
+          return [103];
+        }
+
+        return {};
+      },
+    );
+    const provider = createLcuLeagueClientProvider(lockfileReader, request);
+
+    await expect(
+      provider.hoverPreferredChampion(
+        {
+          defaultChampionIds: [103],
+          championIdsByPosition: {
+            TOP: [],
+            JUNGLE: [],
+            MIDDLE: [],
+            BOTTOM: [],
+            UTILITY: [],
+          },
+        },
+        true,
+      ),
+    ).resolves.toEqual(
+      ok({ actionId: 102, championId: 103, attempted: 1, completed: 1 }),
+    );
+    expect(calls).toEqual([
+      {
+        body: undefined,
+        method: undefined,
+        path: '/lol-champ-select/v1/session',
+      },
+      {
+        body: undefined,
+        method: undefined,
+        path: '/lol-champ-select/v1/pickable-champion-ids',
+      },
+      {
+        body: { championId: 103, completed: true },
+        method: 'PATCH',
+        path: '/lol-champ-select/v1/session/actions/102',
+      },
+    ]);
+  });
+
+  it('does not submit a duplicate hover for a champion already selected in the pick action', async () => {
+    const lockfileReader = {
+      read: vi.fn().mockResolvedValue(
+        ok({
+          processName: 'LeagueClientUx',
+          path: 'C:/lockfile',
+          port: 2999,
+          password: 'secret',
+          protocol: 'https',
+        }),
+      ),
+    };
+    const request = vi.fn(async (_lockfile, path: string) => {
+      if (path === '/lol-champ-select/v1/session') {
+        return {
+          actions: [
+            [
+              {
+                actorCellId: 3,
+                championId: 103,
+                completed: false,
+                id: 101,
+                isInProgress: true,
+                type: 'pick',
+              },
+            ],
+          ],
+          localPlayerCellId: 3,
+        };
+      }
+      return {};
+    });
+
+    const provider = createLcuLeagueClientProvider(lockfileReader, request);
+    await expect(provider.hoverChampion(103)).resolves.toEqual(
+      ok({ actionId: 101, attempted: 0, completed: 0 }),
+    );
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it('bans the configured champion for the local ban action', async () => {
     const lockfileReader = {
       read: vi.fn().mockResolvedValue(
@@ -1465,27 +2453,35 @@ describe('createLcuLeagueClientProvider', () => {
       ),
     };
     const calls: Array<{ body?: unknown; method?: string; path: string }> = [];
-    const request = vi.fn(async (_lockfile, path: string, method?: string, _params?: unknown, body?: unknown) => {
-      calls.push({ body, method, path });
-      if (path === '/lol-champ-select/v1/session') {
-        return {
-          actions: [
-            [
-              {
-                actorCellId: 4,
-                completed: false,
-                id: 201,
-                isInProgress: true,
-                type: 'ban',
-              },
+    const request = vi.fn(
+      async (
+        _lockfile,
+        path: string,
+        method?: string,
+        _params?: unknown,
+        body?: unknown,
+      ) => {
+        calls.push({ body, method, path });
+        if (path === '/lol-champ-select/v1/session') {
+          return {
+            actions: [
+              [
+                {
+                  actorCellId: 4,
+                  completed: false,
+                  id: 201,
+                  isInProgress: true,
+                  type: 'ban',
+                },
+              ],
             ],
-          ],
-          localPlayerCellId: 4,
-        };
-      }
+            localPlayerCellId: 4,
+          };
+        }
 
-      return {};
-    });
+        return {};
+      },
+    );
 
     const provider = createLcuLeagueClientProvider(lockfileReader, request);
     const result = await provider.banChampion(157);
@@ -1506,7 +2502,9 @@ describe('createLcuLeagueClientProvider', () => {
   });
 
   it('loads OP.GG tier data through the system web request fallback when node HTTPS cannot connect', async () => {
-    const timeoutError = new Error('External request timed out: https://lol-api-champion.op.gg');
+    const timeoutError = new Error(
+      'External request timed out: https://lol-api-champion.op.gg',
+    );
     const lockfileReader = {
       read: vi.fn().mockResolvedValue(
         ok({
@@ -1545,7 +2543,10 @@ describe('createLcuLeagueClientProvider', () => {
     };
     queueExecFileResponse(JSON.stringify(tierPayload));
 
-    const createTimeoutRequest = (_options: unknown, callback: (response: unknown) => void) => {
+    const createTimeoutRequest = (
+      _options: unknown,
+      callback: (response: unknown) => void,
+    ) => {
       const request = {
         destroy: vi.fn(() => {
           request.onError?.(timeoutError);
@@ -1597,7 +2598,12 @@ describe('createLcuLeagueClientProvider', () => {
     });
 
     const provider = createLcuLeagueClientProvider(lockfileReader, request);
-    const result = await provider.getOpggChampionTierList('kr', 'ranked', 'emerald_plus', 'mid');
+    const result = await provider.getOpggChampionTierList(
+      'kr',
+      'ranked',
+      'emerald_plus',
+      'mid',
+    );
 
     expect(result.ok).toBe(true);
     if (result.ok) {

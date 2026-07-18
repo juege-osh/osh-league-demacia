@@ -96,7 +96,10 @@ export function createChampionSelectionKey(
   return `${phase}:${championId}:${selectedPosition ?? 'none'}`;
 }
 
-function findSelfPlayer(liveInfo: LiveGameInfoDto, currentSummoner: CurrentSummonerDto) {
+function findSelfPlayer(
+  liveInfo: LiveGameInfoDto,
+  currentSummoner: CurrentSummonerDto,
+) {
   const players = liveInfo.teams.flatMap((team) => team.players);
   return players.find((player) => isSelfPlayer(player, currentSummoner));
 }
@@ -114,7 +117,10 @@ function resolveChampionSelection(
   };
 }
 
-function isSelfPlayer(player: LiveGamePlayerDto, currentSummoner: CurrentSummonerDto) {
+function isSelfPlayer(
+  player: LiveGamePlayerDto,
+  currentSummoner: CurrentSummonerDto,
+) {
   if (player.puuid && player.puuid === currentSummoner.puuid) {
     return true;
   }
@@ -124,7 +130,10 @@ function isSelfPlayer(player: LiveGamePlayerDto, currentSummoner: CurrentSummone
   }
 
   const riotId = formatRiotId(currentSummoner);
-  return player.displayName === riotId || player.displayName === currentSummoner.displayName;
+  return (
+    player.displayName === riotId ||
+    player.displayName === currentSummoner.displayName
+  );
 }
 
 function formatRiotId(summoner: CurrentSummonerDto) {
@@ -145,7 +154,7 @@ function resolveOpggMode(queueId?: number, queueLabel?: string) {
   return 'ranked';
 }
 
-function resolveOpggPosition(selectedPosition?: string) {
+export function resolveOpggPosition(selectedPosition?: string) {
   const normalized = selectedPosition?.toLowerCase();
   if (!normalized) {
     return 'mid';

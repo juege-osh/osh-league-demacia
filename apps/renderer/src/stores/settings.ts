@@ -16,11 +16,35 @@ const fallbackSettings: AppSettings = {
 const fallbackAutomationStatus: AutomationStatus = {
   autoAcceptEnabled: false,
   autoAcceptReadyCheckDelaySeconds: 0,
-  autoAcceptTradeRequestsEnabled: false,
+  autoReconnectEnabled: false,
+  autoAcceptChampionTradeRequestsEnabled: false,
+  autoAcceptPositionSwapRequestsEnabled: false,
   autoBanChampionEnabled: false,
+  autoBanChampionDelaySeconds: 0,
+  skipAutoBanWhenTeammatePreselected: false,
   autoHoverChampionEnabled: false,
+  lockHoverChampionAtTimerEnd: false,
   banChampionId: null,
-  hoverChampionId: null,
+  banPreferences: {
+    defaultChampionId: null,
+    championIdByPosition: {
+      TOP: null,
+      JUNGLE: null,
+      MIDDLE: null,
+      BOTTOM: null,
+      UTILITY: null,
+    },
+  },
+  hoverPreferences: {
+    defaultChampionIds: [],
+    championIdsByPosition: {
+      TOP: [],
+      JUNGLE: [],
+      MIDDLE: [],
+      BOTTOM: [],
+      UTILITY: [],
+    },
+  },
   lastAction: null,
   lastError: null,
 };
@@ -48,7 +72,9 @@ export const useSettingsStore = defineStore('settings', {
       }
     },
     async save(settings: AppSettings) {
-      const result = await safeBridgeCall(() => getBridge().setSettings(settings));
+      const result = await safeBridgeCall(() =>
+        getBridge().setSettings(settings),
+      );
 
       if (result.ok) {
         this.settings = result.data;
@@ -80,7 +106,9 @@ export const useSettingsStore = defineStore('settings', {
 });
 
 async function safeBridgeCall<T>(
-  operation: () => Promise<{ ok: true; data: T } | { ok: false; error: unknown }>,
+  operation: () => Promise<
+    { ok: true; data: T } | { ok: false; error: unknown }
+  >,
 ): Promise<{ ok: true; data: T } | { ok: false; error: unknown }> {
   try {
     return await operation();

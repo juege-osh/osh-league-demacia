@@ -6,7 +6,7 @@
     <div
       v-for="choice in visibleChoices"
       :key="choice.iconUrls.join('-')"
-      class="opgg-choice-row"
+      :class="['opgg-choice-row', { 'has-no-stats': choice.games === 0 }]"
     >
       <div class="opgg-choice-icons">
         <img
@@ -68,3 +68,10 @@ function onImageError(event: Event) {
   target.style.filter = 'grayscale(1)';
 }
 </script>
+
+<style scoped>
+.opgg-choice-row.has-no-stats > span,
+.opgg-choice-row.has-no-stats > strong {
+  display: none;
+}
+</style>

@@ -2,9 +2,17 @@ import type {
   AcceptReadyCheckResultDto,
   ApplyRunePageRequestDto,
   ApplyRunePageResultDto,
+  AramMayhemAugmentDto,
   ChampionSelectAutomationResultDto,
+  ChampionSelectBanPreferences,
+  ChampionSelectHoverPreferences,
   CurrentSummonerDto,
+  LeagueProfileCustomizationDto,
+  LeagueProfileCustomizationPatchDto,
+  LeagueChampionOptionDto,
   GameflowPhaseDto,
+  GameSettingsLockStatusDto,
+  ClientToolActionResultDto,
   LeagueClientStatusDto,
   LeagueClientEventDto,
   LiveGameInfoDto,
@@ -28,20 +36,59 @@ export interface LeagueClientEventSubscription {
 export interface LeagueClientProvider {
   getClientStatus(): Promise<LeagueClientStatusDto>;
   getCurrentSummoner(): Promise<Result<CurrentSummonerDto | null>>;
+  getProfileCustomization(): Promise<Result<LeagueProfileCustomizationDto>>;
+  updateProfileCustomization(
+    patch: LeagueProfileCustomizationPatchDto,
+  ): Promise<Result<LeagueProfileCustomizationDto>>;
+  clearProfileChallengeTokens(): Promise<Result<ClientToolActionResultDto>>;
+  clearProfileBorder(): Promise<Result<ClientToolActionResultDto>>;
+  getChampionCatalog(): Promise<Result<LeagueChampionOptionDto[]>>;
+  getAramMayhemAugmentCatalog(): Promise<Result<AramMayhemAugmentDto[]>>;
   getSummonerByPuuid(puuid: string): Promise<Result<CurrentSummonerDto>>;
   getRankedStatsByPuuid(puuid: string): Promise<Result<RankedStatsDto>>;
   getGameflowPhase(): Promise<Result<GameflowPhaseDto>>;
+  reconnectGame(): Promise<Result<ClientToolActionResultDto>>;
+  createPracticeLobby(
+    lobbyName: string,
+    password?: string,
+  ): Promise<Result<ClientToolActionResultDto>>;
+  spectateSummoner(name: string): Promise<Result<ClientToolActionResultDto>>;
+  restartLeagueClient(): Promise<Result<ClientToolActionResultDto>>;
+  getGameSettingsLockStatus(): Promise<Result<GameSettingsLockStatusDto>>;
+  setGameSettingsLocked(
+    locked: boolean,
+  ): Promise<Result<GameSettingsLockStatusDto>>;
+  repairLeagueClientWindow(): Promise<Result<ClientToolActionResultDto>>;
   getLiveGameInfo(): Promise<Result<LiveGameInfoDto>>;
   getReadyCheckState(): Promise<Result<ReadyCheckStateDto>>;
   acceptReadyCheck(): Promise<Result<AcceptReadyCheckResultDto>>;
-  acceptChampionSelectTradeRequests(): Promise<Result<ChampionSelectAutomationResultDto>>;
-  hoverChampion(championId: number): Promise<Result<ChampionSelectAutomationResultDto>>;
-  banChampion(championId: number): Promise<Result<ChampionSelectAutomationResultDto>>;
+  acceptChampionSelectTradeRequests(options: {
+    acceptChampionTrades: boolean;
+    acceptPositionSwaps: boolean;
+  }): Promise<Result<ChampionSelectAutomationResultDto>>;
+  hoverPreferredChampion(
+    preferences: ChampionSelectHoverPreferences,
+    lockAtTimerEnd: boolean,
+  ): Promise<Result<ChampionSelectAutomationResultDto>>;
+  banPreferredChampion(
+    preferences: ChampionSelectBanPreferences,
+    delaySeconds: number,
+    skipWhenTeammatePreselected: boolean,
+  ): Promise<Result<ChampionSelectAutomationResultDto>>;
+  hoverChampion(
+    championId: number,
+  ): Promise<Result<ChampionSelectAutomationResultDto>>;
+  banChampion(
+    championId: number,
+  ): Promise<Result<ChampionSelectAutomationResultDto>>;
   getMatchHistoryByPuuid(
     puuid: string,
     page?: MatchHistoryPageRequestDto,
   ): Promise<Result<MatchHistoryDto>>;
-  getMatchHistoryDetailById(matchId: string, puuid?: string): Promise<Result<MatchHistoryDetailDto>>;
+  getMatchHistoryDetailById(
+    matchId: string,
+    puuid?: string,
+  ): Promise<Result<MatchHistoryDetailDto>>;
   resolveSummonerByName(name: string): Promise<Result<NamedSummonerLookupDto>>;
   resolveSummonerByRiotId(
     gameName: string,
@@ -60,7 +107,9 @@ export interface LeagueClientProvider {
     position: string,
     championId: number,
   ): Promise<Result<OpggChampionBuildDto>>;
-  applyRunePage(request: ApplyRunePageRequestDto): Promise<Result<ApplyRunePageResultDto>>;
+  applyRunePage(
+    request: ApplyRunePageRequestDto,
+  ): Promise<Result<ApplyRunePageResultDto>>;
   subscribeToEvents?(
     handler: LeagueClientEventHandler,
   ): Promise<Result<LeagueClientEventSubscription>>;

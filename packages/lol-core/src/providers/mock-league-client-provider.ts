@@ -12,6 +12,36 @@ export function createMockLeagueClientProvider(): LeagueClientProvider {
     async getCurrentSummoner() {
       return ok(null);
     },
+    async getProfileCustomization() {
+      return ok({
+        signature: '',
+        availability: 'online',
+        backgroundSkinId: null,
+        rankedLeagueTier: null,
+        rankedLeagueDivision: null,
+      });
+    },
+    async updateProfileCustomization(patch) {
+      return ok({
+        signature: patch.signature ?? '',
+        availability: patch.availability ?? 'online',
+        backgroundSkinId: patch.backgroundSkinId ?? null,
+        rankedLeagueTier: patch.rankedLeagueTier ?? null,
+        rankedLeagueDivision: patch.rankedLeagueDivision ?? null,
+      });
+    },
+    async clearProfileChallengeTokens() {
+      return ok({ completed: true });
+    },
+    async clearProfileBorder() {
+      return ok({ completed: true });
+    },
+    async getChampionCatalog() {
+      return ok([]);
+    },
+    async getAramMayhemAugmentCatalog() {
+      return ok([]);
+    },
     async getSummonerByPuuid(puuid: string) {
       return ok({
         displayName: 'Mock#0000',
@@ -35,6 +65,27 @@ export function createMockLeagueClientProvider(): LeagueClientProvider {
     },
     async getGameflowPhase() {
       return ok({ phase: 'None' });
+    },
+    async reconnectGame() {
+      return ok({ completed: true });
+    },
+    async createPracticeLobby() {
+      return ok({ completed: true });
+    },
+    async spectateSummoner() {
+      return ok({ completed: true });
+    },
+    async restartLeagueClient() {
+      return ok({ completed: true });
+    },
+    async getGameSettingsLockStatus() {
+      return ok({ available: false, locked: false });
+    },
+    async setGameSettingsLocked() {
+      return ok({ available: false, locked: false });
+    },
+    async repairLeagueClientWindow() {
+      return ok({ completed: true });
     },
     async getLiveGameInfo() {
       return ok({
@@ -68,13 +119,22 @@ export function createMockLeagueClientProvider(): LeagueClientProvider {
     async acceptChampionSelectTradeRequests() {
       return ok({ attempted: 0, completed: 0 });
     },
+    async hoverPreferredChampion() {
+      return ok({ attempted: 0, completed: 0 });
+    },
+    async banPreferredChampion() {
+      return ok({ attempted: 0, completed: 0 });
+    },
     async hoverChampion() {
       return ok({ attempted: 0, completed: 0 });
     },
     async banChampion() {
       return ok({ attempted: 0, completed: 0 });
     },
-    async getMatchHistoryByPuuid(_puuid?: string, page?: { startIndex?: number; count?: number }) {
+    async getMatchHistoryByPuuid(
+      _puuid?: string,
+      page?: { startIndex?: number; count?: number },
+    ) {
       return ok({
         entries: [],
         hasMore: false,
@@ -126,6 +186,7 @@ export function createMockLeagueClientProvider(): LeagueClientProvider {
         },
         summonerSpells: [],
         runes: [],
+        augments: [],
         skills: null,
         items: {
           starter: [],

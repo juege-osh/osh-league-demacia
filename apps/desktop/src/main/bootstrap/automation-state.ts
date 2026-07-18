@@ -1,28 +1,48 @@
+import type {
+  ChampionSelectHoverPreferences,
+  ChampionSelectBanPreferences,
+  ChampionSelectPosition,
+} from '@league-demacia/shared';
+
 export interface AutomationStatus {
   autoAcceptEnabled: boolean;
   autoAcceptReadyCheckDelaySeconds: number;
-  autoAcceptTradeRequestsEnabled: boolean;
+  autoReconnectEnabled: boolean;
+  autoAcceptChampionTradeRequestsEnabled: boolean;
+  autoAcceptPositionSwapRequestsEnabled: boolean;
   autoBanChampionEnabled: boolean;
+  autoBanChampionDelaySeconds: number;
+  skipAutoBanWhenTeammatePreselected: boolean;
   autoHoverChampionEnabled: boolean;
+  lockHoverChampionAtTimerEnd: boolean;
   banChampionId: number | null;
-  hoverChampionId: number | null;
+  banPreferences: ChampionSelectBanPreferences;
+  hoverPreferences: ChampionSelectHoverPreferences;
   lastAction: string | null;
   lastError: string | null;
 }
 
 export interface ChampionSelectAutomationPatch {
   autoAcceptReadyCheckDelaySeconds?: number;
-  autoAcceptTradeRequestsEnabled?: boolean;
+  autoReconnectEnabled?: boolean;
+  autoAcceptChampionTradeRequestsEnabled?: boolean;
+  autoAcceptPositionSwapRequestsEnabled?: boolean;
   autoBanChampionEnabled?: boolean;
+  autoBanChampionDelaySeconds?: number;
+  skipAutoBanWhenTeammatePreselected?: boolean;
   autoHoverChampionEnabled?: boolean;
+  lockHoverChampionAtTimerEnd?: boolean;
   banChampionId?: number | null;
-  hoverChampionId?: number | null;
+  banPreferences?: Partial<ChampionSelectBanPreferences>;
+  hoverPreferences?: Partial<ChampionSelectHoverPreferences>;
 }
 
 export interface AutomationState {
   getStatus(): AutomationStatus;
   setAutoAcceptEnabled(enabled: boolean): AutomationStatus;
-  updateChampionSelectAutomation(patch: ChampionSelectAutomationPatch): AutomationStatus;
+  updateChampionSelectAutomation(
+    patch: ChampionSelectAutomationPatch,
+  ): AutomationStatus;
   setLastAction(action: string | null): AutomationStatus;
   setLastError(error: string | null): AutomationStatus;
 }
@@ -31,22 +51,28 @@ export function createAutomationState(): AutomationState {
   const status: AutomationStatus = {
     autoAcceptEnabled: false,
     autoAcceptReadyCheckDelaySeconds: 0,
-    autoAcceptTradeRequestsEnabled: false,
+    autoReconnectEnabled: false,
+    autoAcceptChampionTradeRequestsEnabled: false,
+    autoAcceptPositionSwapRequestsEnabled: false,
     autoBanChampionEnabled: false,
+    autoBanChampionDelaySeconds: 0,
+    skipAutoBanWhenTeammatePreselected: false,
     autoHoverChampionEnabled: false,
+    lockHoverChampionAtTimerEnd: false,
     banChampionId: null,
-    hoverChampionId: null,
+    banPreferences: createEmptyBanPreferences(),
+    hoverPreferences: createEmptyHoverPreferences(),
     lastAction: null,
     lastError: null,
   };
 
   return {
     getStatus() {
-      return { ...status };
+      return cloneAutomationStatus(status);
     },
     setAutoAcceptEnabled(enabled) {
       status.autoAcceptEnabled = enabled;
-      return { ...status };
+      return cloneAutomationStatus(status);
     },
     updateChampionSelectAutomation(patch) {
       if (typeof patch.autoAcceptReadyCheckDelaySeconds === 'number') {
@@ -55,35 +81,68 @@ export function createAutomationState(): AutomationState {
         );
       }
 
-      if (typeof patch.autoAcceptTradeRequestsEnabled === 'boolean') {
-        status.autoAcceptTradeRequestsEnabled = patch.autoAcceptTradeRequestsEnabled;
+      if (typeof patch.autoReconnectEnabled === 'boolean') {
+        status.autoReconnectEnabled = patch.autoReconnectEnabled;
+      }
+
+      if (typeof patch.autoAcceptChampionTradeRequestsEnabled === 'boolean') {
+        status.autoAcceptChampionTradeRequestsEnabled =
+          patch.autoAcceptChampionTradeRequestsEnabled;
+      }
+
+      if (typeof patch.autoAcceptPositionSwapRequestsEnabled === 'boolean') {
+        status.autoAcceptPositionSwapRequestsEnabled =
+          patch.autoAcceptPositionSwapRequestsEnabled;
       }
 
       if (typeof patch.autoBanChampionEnabled === 'boolean') {
         status.autoBanChampionEnabled = patch.autoBanChampionEnabled;
       }
 
+      if (typeof patch.autoBanChampionDelaySeconds === 'number') {
+        status.autoBanChampionDelaySeconds = normalizeDelaySeconds(
+          patch.autoBanChampionDelaySeconds,
+        );
+      }
+
+      if (typeof patch.skipAutoBanWhenTeammatePreselected === 'boolean') {
+        status.skipAutoBanWhenTeammatePreselected =
+          patch.skipAutoBanWhenTeammatePreselected;
+      }
+
       if (typeof patch.autoHoverChampionEnabled === 'boolean') {
         status.autoHoverChampionEnabled = patch.autoHoverChampionEnabled;
       }
 
+      if (typeof patch.lockHoverChampionAtTimerEnd === 'boolean') {
+        status.lockHoverChampionAtTimerEnd = patch.lockHoverChampionAtTimerEnd;
+      }
+
       if ('banChampionId' in patch) {
         status.banChampionId = normalizeChampionId(patch.banChampionId);
+        status.banPreferences.defaultChampionId = status.banChampionId;
       }
 
-      if ('hoverChampionId' in patch) {
-        status.hoverChampionId = normalizeChampionId(patch.hoverChampionId);
+      if (patch.banPreferences) {
+        status.banPreferences = normalizeBanPreferences(patch.banPreferences);
+        status.banChampionId = status.banPreferences.defaultChampionId;
       }
 
-      return { ...status };
+      if (patch.hoverPreferences) {
+        status.hoverPreferences = normalizeHoverPreferences(
+          patch.hoverPreferences,
+        );
+      }
+
+      return cloneAutomationStatus(status);
     },
     setLastAction(action) {
       status.lastAction = action;
-      return { ...status };
+      return cloneAutomationStatus(status);
     },
     setLastError(error) {
       status.lastError = error;
-      return { ...status };
+      return cloneAutomationStatus(status);
     },
   };
 }
@@ -102,4 +161,91 @@ function normalizeChampionId(value: number | null | undefined) {
   }
 
   return Math.floor(value);
+}
+
+function createEmptyHoverPreferences(): ChampionSelectHoverPreferences {
+  return {
+    defaultChampionIds: [],
+    championIdsByPosition: {
+      TOP: [],
+      JUNGLE: [],
+      MIDDLE: [],
+      BOTTOM: [],
+      UTILITY: [],
+    },
+  };
+}
+
+function createEmptyBanPreferences(): ChampionSelectBanPreferences {
+  return {
+    defaultChampionId: null,
+    championIdByPosition: {
+      TOP: null,
+      JUNGLE: null,
+      MIDDLE: null,
+      BOTTOM: null,
+      UTILITY: null,
+    },
+  };
+}
+
+function cloneAutomationStatus(status: AutomationStatus): AutomationStatus {
+  return {
+    ...status,
+    banPreferences: normalizeBanPreferences(status.banPreferences),
+    hoverPreferences: normalizeHoverPreferences(status.hoverPreferences),
+  };
+}
+
+function normalizeBanPreferences(
+  preferences: Partial<ChampionSelectBanPreferences>,
+): ChampionSelectBanPreferences {
+  const current = createEmptyBanPreferences();
+  const sourceByPosition: Partial<
+    Record<ChampionSelectPosition, number | null>
+  > = preferences.championIdByPosition ?? {};
+
+  for (const position of Object.keys(
+    current.championIdByPosition,
+  ) as ChampionSelectPosition[]) {
+    current.championIdByPosition[position] = normalizeChampionId(
+      sourceByPosition[position],
+    );
+  }
+
+  current.defaultChampionId = normalizeChampionId(
+    preferences.defaultChampionId,
+  );
+  return current;
+}
+
+function normalizeHoverPreferences(
+  preferences: Partial<ChampionSelectHoverPreferences>,
+): ChampionSelectHoverPreferences {
+  const current = createEmptyHoverPreferences();
+  const sourceByPosition: Partial<Record<ChampionSelectPosition, number[]>> =
+    preferences.championIdsByPosition ?? {};
+
+  for (const position of Object.keys(
+    current.championIdsByPosition,
+  ) as ChampionSelectPosition[]) {
+    current.championIdsByPosition[position] = normalizeChampionIds(
+      sourceByPosition[position],
+    );
+  }
+
+  current.defaultChampionIds = normalizeChampionIds(
+    preferences.defaultChampionIds,
+  );
+  return current;
+}
+
+function normalizeChampionIds(championIds: number[] | undefined): number[] {
+  return [
+    ...new Set(
+      (championIds ?? []).filter(
+        (championId) => Number.isInteger(championId) && championId > 0,
+      ),
+    ),
+  ].slice(0, 10);
 }

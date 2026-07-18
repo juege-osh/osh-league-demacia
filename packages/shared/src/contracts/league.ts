@@ -12,10 +12,7 @@ export interface LeagueClientStatusDto {
   message: string;
 }
 
-export type LeagueClientProcessEventType =
-  | 'started'
-  | 'changed'
-  | 'ended';
+export type LeagueClientProcessEventType = 'started' | 'changed' | 'ended';
 
 export interface LeagueClientProcessEventDto {
   type: LeagueClientProcessEventType;
@@ -42,6 +39,48 @@ export interface CurrentSummonerDto {
   xpUntilNextLevel?: number;
 }
 
+/** LCU 个人主页中可读取和修改的展示信息。 */
+export interface LeagueProfileCustomizationDto {
+  signature: string;
+  availability: string;
+  backgroundSkinId: number | null;
+  rankedLeagueTier: string | null;
+  rankedLeagueDivision: string | null;
+}
+
+/** 仅提交用户实际修改的资料字段，未传入的字段保持客户端当前值。 */
+export interface LeagueProfileCustomizationPatchDto {
+  signature?: string;
+  availability?: string;
+  backgroundSkinId?: number | null;
+  rankedLeagueTier?: string | null;
+  rankedLeagueDivision?: string | null;
+}
+
+export interface LeagueChampionOptionDto {
+  championId: number;
+  name: string;
+  iconUrl?: string;
+}
+
+export type ChampionSelectPosition =
+  | 'TOP'
+  | 'JUNGLE'
+  | 'MIDDLE'
+  | 'BOTTOM'
+  | 'UTILITY';
+
+export type ChampionSelectHoverPreferences = {
+  defaultChampionIds: number[];
+  championIdsByPosition: Record<ChampionSelectPosition, number[]>;
+};
+
+/** 每个位置仅保留一个禁用目标，位置未配置时回退到默认目标。 */
+export type ChampionSelectBanPreferences = {
+  defaultChampionId: number | null;
+  championIdByPosition: Record<ChampionSelectPosition, number | null>;
+};
+
 export interface RankedQueueStatsDto {
   queueType: string;
   tier: string;
@@ -60,6 +99,16 @@ export interface RankedStatsDto {
 
 export interface GameflowPhaseDto {
   phase: string;
+}
+
+export interface GameSettingsLockStatusDto {
+  available: boolean;
+  locked: boolean;
+  path?: string;
+}
+
+export interface ClientToolActionResultDto {
+  completed: boolean;
 }
 
 export type LiveGameTeamSide = 'ally' | 'enemy';
@@ -129,6 +178,7 @@ export interface ChampionSelectAutomationResultDto {
   attempted: number;
   completed: number;
   actionId?: number;
+  championId?: number;
 }
 
 export interface MatchHistoryEntryDto {
@@ -302,6 +352,30 @@ export interface OpggChampionSkillDto {
   games: number;
 }
 
+export type OpggAugmentRarity = 'silver' | 'gold' | 'prismatic';
+
+/** 海克斯科技大乱斗可用的局内强化符文目录，不依赖 LCU。 */
+export interface AramMayhemAugmentDto {
+  id: number;
+  key: string;
+  name: string;
+  iconUrl: string;
+  description?: string;
+  rarity: OpggAugmentRarity;
+}
+
+/** 海克斯大乱斗局内强化符文推荐。 */
+export interface OpggChampionAugmentDto {
+  id: number;
+  name: string;
+  key?: string;
+  iconUrl: string;
+  description?: string;
+  rarity: OpggAugmentRarity;
+  performance?: number;
+  popularity?: number;
+}
+
 export interface OpggChampionBuildDto {
   version: string;
   mode: string;
@@ -318,6 +392,7 @@ export interface OpggChampionBuildDto {
   };
   summonerSpells: OpggChampionBuildChoiceDto[];
   runes: OpggChampionRuneChoiceDto[];
+  augments: OpggChampionAugmentDto[];
   skills: OpggChampionSkillDto | null;
   items: {
     starter: OpggChampionBuildChoiceDto[];

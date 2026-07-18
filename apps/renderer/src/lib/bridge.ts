@@ -2,6 +2,10 @@ import type {
   AcceptReadyCheckResultDto,
   ApplyRunePageRequestDto,
   ApplyRunePageResultDto,
+  AramMayhemAugmentDto,
+  ChampionSelectBanPreferences,
+  ChampionSelectHoverPreferences,
+  ClientToolActionResultDto,
   AppInfoDto,
   AppSettings,
   LeagueClientStatusDto,
@@ -9,8 +13,12 @@ import type {
   LeagueClientProcessEventDto,
   LeagueConnectionDiagnosticsDto,
   LeagueDashboardSnapshotDto,
+  LeagueProfileCustomizationDto,
+  LeagueProfileCustomizationPatchDto,
   CurrentSummonerDto,
+  LeagueChampionOptionDto,
   GameflowPhaseDto,
+  GameSettingsLockStatusDto,
   LiveGameInfoDto,
   MatchHistoryDetailDto,
   MatchHistoryDto,
@@ -25,22 +33,34 @@ import type {
 export interface AutomationStatus {
   autoAcceptEnabled: boolean;
   autoAcceptReadyCheckDelaySeconds: number;
-  autoAcceptTradeRequestsEnabled: boolean;
+  autoReconnectEnabled: boolean;
+  autoAcceptChampionTradeRequestsEnabled: boolean;
+  autoAcceptPositionSwapRequestsEnabled: boolean;
   autoBanChampionEnabled: boolean;
+  autoBanChampionDelaySeconds: number;
+  skipAutoBanWhenTeammatePreselected: boolean;
   autoHoverChampionEnabled: boolean;
+  lockHoverChampionAtTimerEnd: boolean;
   banChampionId: number | null;
-  hoverChampionId: number | null;
+  banPreferences: ChampionSelectBanPreferences;
+  hoverPreferences: ChampionSelectHoverPreferences;
   lastAction: string | null;
   lastError: string | null;
 }
 
 export interface ChampionSelectAutomationPatch {
   autoAcceptReadyCheckDelaySeconds?: number;
-  autoAcceptTradeRequestsEnabled?: boolean;
+  autoReconnectEnabled?: boolean;
+  autoAcceptChampionTradeRequestsEnabled?: boolean;
+  autoAcceptPositionSwapRequestsEnabled?: boolean;
   autoBanChampionEnabled?: boolean;
+  autoBanChampionDelaySeconds?: number;
+  skipAutoBanWhenTeammatePreselected?: boolean;
   autoHoverChampionEnabled?: boolean;
+  lockHoverChampionAtTimerEnd?: boolean;
   banChampionId?: number | null;
-  hoverChampionId?: number | null;
+  banPreferences?: Partial<ChampionSelectBanPreferences>;
+  hoverPreferences?: Partial<ChampionSelectHoverPreferences>;
 }
 
 export interface LeagueDemaciaBridge {
@@ -51,10 +71,31 @@ export interface LeagueDemaciaBridge {
   getLeagueClientStatus(): Promise<Result<LeagueClientStatusDto>>;
   getLeagueDashboardSnapshot(): Promise<Result<LeagueDashboardSnapshotDto>>;
   getCurrentSummoner(): Promise<Result<CurrentSummonerDto | null>>;
+  getProfileCustomization(): Promise<Result<LeagueProfileCustomizationDto>>;
+  updateProfileCustomization(
+    patch: LeagueProfileCustomizationPatchDto,
+  ): Promise<Result<LeagueProfileCustomizationDto>>;
+  clearProfileChallengeTokens(): Promise<Result<ClientToolActionResultDto>>;
+  clearProfileBorder(): Promise<Result<ClientToolActionResultDto>>;
+  getChampionCatalog(): Promise<Result<LeagueChampionOptionDto[]>>;
+  getAramMayhemAugmentCatalog(): Promise<Result<AramMayhemAugmentDto[]>>;
   getSummonerByPuuid(puuid: string): Promise<Result<CurrentSummonerDto>>;
   getCurrentSummonerRankedStats(): Promise<Result<RankedStatsDto>>;
   getRankedStatsByPuuid(puuid: string): Promise<Result<RankedStatsDto>>;
   getGameflowPhase(): Promise<Result<GameflowPhaseDto>>;
+  createPracticeLobby(
+    lobbyName: string,
+    password?: string,
+  ): Promise<Result<ClientToolActionResultDto>>;
+  spectateSummoner(
+    summonerName: string,
+  ): Promise<Result<ClientToolActionResultDto>>;
+  restartLeagueClient(): Promise<Result<ClientToolActionResultDto>>;
+  getGameSettingsLockStatus(): Promise<Result<GameSettingsLockStatusDto>>;
+  setGameSettingsLocked(
+    locked: boolean,
+  ): Promise<Result<GameSettingsLockStatusDto>>;
+  repairLeagueClientWindow(): Promise<Result<ClientToolActionResultDto>>;
   getLiveGameInfo(): Promise<Result<LiveGameInfoDto>>;
   getReadyCheckState(): Promise<Result<ReadyCheckStateDto>>;
   acceptReadyCheck(): Promise<Result<AcceptReadyCheckResultDto>>;
@@ -70,7 +111,9 @@ export interface LeagueDemaciaBridge {
     puuid: string,
     page?: MatchHistoryPageRequestDto,
   ): Promise<Result<MatchHistoryDto>>;
-  getMatchHistoryDetailById(matchId: string): Promise<Result<MatchHistoryDetailDto>>;
+  getMatchHistoryDetailById(
+    matchId: string,
+  ): Promise<Result<MatchHistoryDetailDto>>;
   getSummonerMatchHistoryByRiotId(
     gameName: string,
     tagLine: string,

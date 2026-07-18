@@ -25,10 +25,16 @@ function normalizeError(error: unknown) {
     });
   }
 
-  return createAppError('IPC_HANDLER_ERROR', 'Unknown IPC handler error', error);
+  return createAppError(
+    'IPC_HANDLER_ERROR',
+    'Unknown IPC handler error',
+    error,
+  );
 }
 
-async function handleIpc<T>(operation: () => Promise<T> | T): Promise<Result<T>> {
+async function handleIpc<T>(
+  operation: () => Promise<T> | T,
+): Promise<Result<T>> {
   try {
     return toCloneableIpcValue(ok(await operation())) as Result<T>;
   } catch (error) {
@@ -98,7 +104,11 @@ export function toCloneableIpcValue(
 
   const output: Record<string, CloneableIpcValue> = {};
   for (const [key, item] of Object.entries(value)) {
-    if (typeof item === 'function' || typeof item === 'symbol' || item === undefined) {
+    if (
+      typeof item === 'function' ||
+      typeof item === 'symbol' ||
+      item === undefined
+    ) {
       continue;
     }
 
@@ -113,85 +123,146 @@ export function registerIpcHandlers(
   container: ReturnType<typeof createServiceContainer>,
 ) {
   const eventSubscriptions = new Map<number, LeagueClientEventSubscription>();
-  const processEventSubscriptions = new Map<number, { unsubscribe: () => void }>();
+  const processEventSubscriptions = new Map<
+    number,
+    { unsubscribe: () => void }
+  >();
   let nextEventSubscriptionId = 1;
   let nextProcessEventSubscriptionId = 1;
 
   ipcMain.handle(ipcChannels.appGetInfo, () =>
     handleIpc(() => container.appInfo),
   );
-  ipcMain.handle(
-    ipcChannels.configGet,
-    () => handleIpc(() => container.configStore.get()),
+  ipcMain.handle(ipcChannels.configGet, () =>
+    handleIpc(() => container.configStore.get()),
+  );
+  ipcMain.handle(ipcChannels.configSet, (_event, settings) =>
+    handleIpc(() => container.configStore.set(settings)),
+  );
+  ipcMain.handle(ipcChannels.leagueGetClientStatus, () =>
+    handleIpc(() => container.leagueClientProvider.getClientStatus()),
+  );
+  ipcMain.handle(ipcChannels.leagueGetDashboardSnapshot, () =>
+    handleIpc(() => container.dashboardService.getSnapshot()),
+  );
+  ipcMain.handle(ipcChannels.leagueGetCurrentSummoner, () =>
+    handleIpcResult(() => container.leagueClientProvider.getCurrentSummoner()),
+  );
+  ipcMain.handle(ipcChannels.leagueGetProfileCustomization, () =>
+    handleIpcResult(() =>
+      container.leagueClientProvider.getProfileCustomization(),
+    ),
   );
   ipcMain.handle(
-    ipcChannels.configSet,
-    (_event, settings) => handleIpc(() => container.configStore.set(settings)),
+    ipcChannels.leagueUpdateProfileCustomization,
+    (_event, payload) =>
+      handleIpcResult(() =>
+        container.leagueClientProvider.updateProfileCustomization(payload),
+      ),
   );
-  ipcMain.handle(
-    ipcChannels.leagueGetClientStatus,
-    () => handleIpc(() => container.leagueClientProvider.getClientStatus()),
+  ipcMain.handle(ipcChannels.leagueClearProfileChallengeTokens, () =>
+    handleIpcResult(() =>
+      container.leagueClientProvider.clearProfileChallengeTokens(),
+    ),
   );
-  ipcMain.handle(
-    ipcChannels.leagueGetDashboardSnapshot,
-    () => handleIpc(() => container.dashboardService.getSnapshot()),
+  ipcMain.handle(ipcChannels.leagueClearProfileBorder, () =>
+    handleIpcResult(() => container.leagueClientProvider.clearProfileBorder()),
   );
-  ipcMain.handle(
-    ipcChannels.leagueGetCurrentSummoner,
-    () => handleIpcResult(() => container.leagueClientProvider.getCurrentSummoner()),
+  ipcMain.handle(ipcChannels.leagueGetChampionCatalog, () =>
+    handleIpcResult(() => container.leagueClientProvider.getChampionCatalog()),
+  );
+  ipcMain.handle(ipcChannels.leagueGetAramMayhemAugmentCatalog, () =>
+    handleIpcResult(() =>
+      container.leagueClientProvider.getAramMayhemAugmentCatalog(),
+    ),
   );
   ipcMain.handle(
     ipcChannels.leagueGetSummonerByPuuid,
     (_event, payload: { puuid: string }) =>
-      handleIpcResult(() => container.leagueClientProvider.getSummonerByPuuid(payload.puuid)),
+      handleIpcResult(() =>
+        container.leagueClientProvider.getSummonerByPuuid(payload.puuid),
+      ),
   );
-  ipcMain.handle(
-    ipcChannels.leagueGetCurrentSummonerRankedStats,
-    async () =>
-      handleIpcResult(async () => {
-        const summonerResult = await container.leagueClientProvider.getCurrentSummoner();
-        if (!summonerResult.ok) {
-          return err(summonerResult.error);
-        }
+  ipcMain.handle(ipcChannels.leagueGetCurrentSummonerRankedStats, async () =>
+    handleIpcResult(async () => {
+      const summonerResult =
+        await container.leagueClientProvider.getCurrentSummoner();
+      if (!summonerResult.ok) {
+        return err(summonerResult.error);
+      }
 
-        if (!summonerResult.data) {
-          return err(
-            createAppError(
-              'LEAGUE_CURRENT_SUMMONER_NOT_AVAILABLE',
-              'Current summoner is not available.',
-            ),
-          );
-        }
-
-        return container.leagueClientProvider.getRankedStatsByPuuid(
-          summonerResult.data.puuid,
+      if (!summonerResult.data) {
+        return err(
+          createAppError(
+            'LEAGUE_CURRENT_SUMMONER_NOT_AVAILABLE',
+            'Current summoner is not available.',
+          ),
         );
-      }),
+      }
+
+      return container.leagueClientProvider.getRankedStatsByPuuid(
+        summonerResult.data.puuid,
+      );
+    }),
   );
   ipcMain.handle(
     ipcChannels.leagueGetRankedStatsByPuuid,
     (_event, payload: { puuid: string }) =>
-      handleIpcResult(() => container.leagueClientProvider.getRankedStatsByPuuid(payload.puuid)),
+      handleIpcResult(() =>
+        container.leagueClientProvider.getRankedStatsByPuuid(payload.puuid),
+      ),
+  );
+  ipcMain.handle(ipcChannels.leagueGetGameflowPhase, () =>
+    handleIpcResult(() => container.leagueClientProvider.getGameflowPhase()),
   );
   ipcMain.handle(
-    ipcChannels.leagueGetGameflowPhase,
-    () => handleIpcResult(() => container.leagueClientProvider.getGameflowPhase()),
+    ipcChannels.leagueCreatePracticeLobby,
+    (_event, payload: { lobbyName: string; password?: string }) =>
+      handleIpcResult(() =>
+        container.leagueClientProvider.createPracticeLobby(
+          payload.lobbyName,
+          payload.password,
+        ),
+      ),
   );
   ipcMain.handle(
-    ipcChannels.leagueGetLiveGameInfo,
-    () => handleIpcResult(() => container.leagueClientProvider.getLiveGameInfo()),
+    ipcChannels.leagueSpectateSummoner,
+    (_event, payload: { summonerName: string }) =>
+      handleIpcResult(() =>
+        container.leagueClientProvider.spectateSummoner(payload.summonerName),
+      ),
+  );
+  ipcMain.handle(ipcChannels.leagueRestartClient, () =>
+    handleIpcResult(() => container.leagueClientProvider.restartLeagueClient()),
+  );
+  ipcMain.handle(ipcChannels.leagueGetGameSettingsLockStatus, () =>
+    handleIpcResult(() =>
+      container.leagueClientProvider.getGameSettingsLockStatus(),
+    ),
   );
   ipcMain.handle(
-    ipcChannels.leagueGetReadyCheckState,
-    () => handleIpcResult(() => container.leagueClientProvider.getReadyCheckState()),
+    ipcChannels.leagueSetGameSettingsLocked,
+    (_event, payload: { locked: boolean }) =>
+      handleIpcResult(() =>
+        container.leagueClientProvider.setGameSettingsLocked(payload.locked),
+      ),
   );
-  ipcMain.handle(
-    ipcChannels.leagueAcceptReadyCheck,
-    () => handleIpcResult(() => container.leagueClientProvider.acceptReadyCheck()),
+  ipcMain.handle(ipcChannels.leagueRepairClientWindow, () =>
+    handleIpcResult(() =>
+      container.leagueClientProvider.repairLeagueClientWindow(),
+    ),
   );
-  ipcMain.handle(
-    ipcChannels.leagueGetAutomationStatus,
-    () => handleIpc(() => container.automationState.getStatus()),
+  ipcMain.handle(ipcChannels.leagueGetLiveGameInfo, () =>
+    handleIpcResult(() => container.leagueClientProvider.getLiveGameInfo()),
+  );
+  ipcMain.handle(ipcChannels.leagueGetReadyCheckState, () =>
+    handleIpcResult(() => container.leagueClientProvider.getReadyCheckState()),
+  );
+  ipcMain.handle(ipcChannels.leagueAcceptReadyCheck, () =>
+    handleIpcResult(() => container.leagueClientProvider.acceptReadyCheck()),
+  );
+  ipcMain.handle(ipcChannels.leagueGetAutomationStatus, () =>
+    handleIpc(() => container.automationState.getStatus()),
   );
   ipcMain.handle(
     ipcChannels.leagueSetAutoAcceptEnabled,
@@ -216,27 +287,41 @@ export function registerIpcHandlers(
     ipcChannels.leagueGetSummonerMatchHistoryByPuuid,
     (_event, payload: { count?: number; puuid: string; startIndex?: number }) =>
       handleIpcResult(() =>
-        container.matchHistoryService.getSummonerMatchHistoryByPuuid(payload.puuid, payload),
+        container.matchHistoryService.getSummonerMatchHistoryByPuuid(
+          payload.puuid,
+          payload,
+        ),
       ),
   );
   ipcMain.handle(
     ipcChannels.leagueGetMatchHistoryDetailById,
     async (_event, payload: { matchId: string }) =>
       handleIpcResult(async () => {
-        const summonerResult = await container.leagueClientProvider.getCurrentSummoner();
+        const summonerResult =
+          await container.leagueClientProvider.getCurrentSummoner();
         if (!summonerResult.ok) {
           return err(summonerResult.error);
         }
 
         return container.leagueClientProvider.getMatchHistoryDetailById(
           payload.matchId,
-          summonerResult.ok && summonerResult.data ? summonerResult.data.puuid : undefined,
+          summonerResult.ok && summonerResult.data
+            ? summonerResult.data.puuid
+            : undefined,
         );
       }),
   );
   ipcMain.handle(
     ipcChannels.leagueGetSummonerMatchHistoryByRiotId,
-    (_event, payload: { count?: number; gameName: string; startIndex?: number; tagLine: string }) =>
+    (
+      _event,
+      payload: {
+        count?: number;
+        gameName: string;
+        startIndex?: number;
+        tagLine: string;
+      },
+    ) =>
       handleIpcResult(() =>
         container.matchHistoryService.getSummonerMatchHistoryByRiotId(
           payload.gameName,
@@ -282,49 +367,50 @@ export function registerIpcHandlers(
         ),
       ),
   );
-  ipcMain.handle(
-    ipcChannels.leagueApplyRunePage,
-    (_event, payload) =>
-      handleIpcResult(() => container.leagueClientProvider.applyRunePage(payload)),
+  ipcMain.handle(ipcChannels.leagueApplyRunePage, (_event, payload) =>
+    handleIpcResult(() =>
+      container.leagueClientProvider.applyRunePage(payload),
+    ),
   );
-  ipcMain.handle(
-    ipcChannels.leagueGetConnectionDiagnostics,
-    () => handleIpc(() => container.leagueConnectionDiagnosticsService.getDiagnostics()),
+  ipcMain.handle(ipcChannels.leagueGetConnectionDiagnostics, () =>
+    handleIpc(() =>
+      container.leagueConnectionDiagnosticsService.getDiagnostics(),
+    ),
   );
-  ipcMain.handle(
-    ipcChannels.leagueSubscribeEvents,
-    async (event) =>
-      handleIpcResult(async () => {
-        if (!container.leagueClientProvider.subscribeToEvents) {
-          return err(
-            createAppError(
-              'LEAGUE_EVENT_SUBSCRIPTION_UNAVAILABLE',
-              'League Client event subscription is not available.',
-            ),
-          );
-        }
+  ipcMain.handle(ipcChannels.leagueSubscribeEvents, async (event) =>
+    handleIpcResult(async () => {
+      if (!container.leagueClientProvider.subscribeToEvents) {
+        return err(
+          createAppError(
+            'LEAGUE_EVENT_SUBSCRIPTION_UNAVAILABLE',
+            'League Client event subscription is not available.',
+          ),
+        );
+      }
 
-        const subscriptionResult =
-          await container.leagueClientProvider.subscribeToEvents((leagueEvent) => {
+      const subscriptionResult =
+        await container.leagueClientProvider.subscribeToEvents(
+          (leagueEvent) => {
             if (!event.sender.isDestroyed()) {
               event.sender.send(ipcChannels.leagueEvent, leagueEvent);
             }
-          });
+          },
+        );
 
-        if (!subscriptionResult.ok) {
-          return subscriptionResult;
-        }
+      if (!subscriptionResult.ok) {
+        return subscriptionResult;
+      }
 
-        const subscriptionId = nextEventSubscriptionId;
-        nextEventSubscriptionId += 1;
-        eventSubscriptions.set(subscriptionId, subscriptionResult.data);
-        event.sender.once('destroyed', () => {
-          eventSubscriptions.get(subscriptionId)?.unsubscribe();
-          eventSubscriptions.delete(subscriptionId);
-        });
+      const subscriptionId = nextEventSubscriptionId;
+      nextEventSubscriptionId += 1;
+      eventSubscriptions.set(subscriptionId, subscriptionResult.data);
+      event.sender.once('destroyed', () => {
+        eventSubscriptions.get(subscriptionId)?.unsubscribe();
+        eventSubscriptions.delete(subscriptionId);
+      });
 
-        return ok({ subscriptionId });
-      }),
+      return ok({ subscriptionId });
+    }),
   );
   ipcMain.handle(
     ipcChannels.leagueUnsubscribeEvents,
@@ -335,29 +421,28 @@ export function registerIpcHandlers(
         return { unsubscribed: true };
       }),
   );
-  ipcMain.handle(
-    ipcChannels.leagueSubscribeClientProcessEvents,
-    (event) =>
-      handleIpc(() => {
-        const subscription =
-          container.leagueClientProcessListener.onEvent((processEvent) => {
-            if (!event.sender.isDestroyed()) {
-              event.sender.send(
-                ipcChannels.leagueClientProcessEvent,
-                processEvent,
-              );
-            }
-          });
-        const subscriptionId = nextProcessEventSubscriptionId;
-        nextProcessEventSubscriptionId += 1;
-        processEventSubscriptions.set(subscriptionId, subscription);
-        event.sender.once('destroyed', () => {
-          processEventSubscriptions.get(subscriptionId)?.unsubscribe();
-          processEventSubscriptions.delete(subscriptionId);
-        });
+  ipcMain.handle(ipcChannels.leagueSubscribeClientProcessEvents, (event) =>
+    handleIpc(() => {
+      const subscription = container.leagueClientProcessListener.onEvent(
+        (processEvent) => {
+          if (!event.sender.isDestroyed()) {
+            event.sender.send(
+              ipcChannels.leagueClientProcessEvent,
+              processEvent,
+            );
+          }
+        },
+      );
+      const subscriptionId = nextProcessEventSubscriptionId;
+      nextProcessEventSubscriptionId += 1;
+      processEventSubscriptions.set(subscriptionId, subscription);
+      event.sender.once('destroyed', () => {
+        processEventSubscriptions.get(subscriptionId)?.unsubscribe();
+        processEventSubscriptions.delete(subscriptionId);
+      });
 
-        return { subscriptionId };
-      }),
+      return { subscriptionId };
+    }),
   );
   ipcMain.handle(
     ipcChannels.leagueUnsubscribeClientProcessEvents,

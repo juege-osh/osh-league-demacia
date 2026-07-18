@@ -25,10 +25,7 @@
           @click="toggleViewMode"
         >
           <span :class="viewModeSwitchIconClass" />
-          <span
-            v-if="viewMode === 'detail'"
-            class="opgg-view-switch__text"
-          >
+          <span v-if="viewMode === 'detail'" class="opgg-view-switch__text">
             {{ viewModeSwitchLabel }}
           </span>
         </button>
@@ -54,10 +51,7 @@
             },
           ]"
         >
-          <span
-            class="opgg-search__icon"
-            aria-hidden="true"
-          />
+          <span class="opgg-search__icon" aria-hidden="true" />
           <input
             v-model.trim="searchText"
             type="search"
@@ -65,7 +59,7 @@
             :disabled="isOpggWaitingForClient"
             @focus="searchFocused = true"
             @blur="searchFocused = false"
-          >
+          />
         </label>
 
         <OpggDropdown
@@ -91,23 +85,16 @@
           :disabled="isOpggWaitingForClient"
         />
 
-        <div class="opgg-version">
-          游戏版本：{{ activeGameVersion }}
-        </div>
+        <div class="opgg-version">游戏版本：{{ activeGameVersion }}</div>
       </div>
     </header>
 
     <LeagueClientWaitingPanel v-if="isOpggWaitingForClient" />
 
-    <section
-      v-else-if="viewMode === 'list'"
-      class="opgg-table-card"
-    >
-      <div
-        v-if="isFallbackTierList"
-        class="opgg-source-note"
-      >
-        OP.GG 当前不可用，已切换到基础英雄列表；胜率、梯队和克制数据会在 OP.GG 恢复后自动显示。
+    <section v-else-if="viewMode === 'list'" class="opgg-table-card">
+      <div v-if="isFallbackTierList" class="opgg-source-note">
+        OP.GG 当前不可用，已切换到基础英雄列表；胜率、梯队和克制数据会在 OP.GG
+        恢复后自动显示。
       </div>
       <div class="opgg-table-head">
         <span>#</span>
@@ -119,10 +106,7 @@
         <span>劣势对抗</span>
       </div>
 
-      <ul
-        v-if="filteredChampions.length > 0"
-        class="opgg-champion-list"
-      >
+      <ul v-if="filteredChampions.length > 0" class="opgg-champion-list">
         <li
           v-for="champion in filteredChampions"
           :key="`${champion.championId}-${champion.position ?? 'all'}`"
@@ -140,14 +124,18 @@
               :src="champion.iconUrl"
               :alt="champion.name"
               @error="onImageError"
-            >
+            />
             <strong>{{ champion.name }}</strong>
           </div>
 
           <span class="opgg-tier-badge">{{ champion.tier || '-' }}</span>
           <span>{{ formatPercent(champion.winRate, isFallbackTierList) }}</span>
-          <span>{{ formatPercent(champion.pickRate, isFallbackTierList) }}</span>
-          <span>{{ formatPercent(champion.banRate ?? 0, isFallbackTierList) }}</span>
+          <span>{{
+            formatPercent(champion.pickRate, isFallbackTierList)
+          }}</span>
+          <span>{{
+            formatPercent(champion.banRate ?? 0, isFallbackTierList)
+          }}</span>
 
           <div class="opgg-counters">
             <template v-if="champion.counters.length > 0">
@@ -158,59 +146,35 @@
                 :alt="counter.name"
                 :title="counter.name"
                 @error="onImageError"
-              >
+              />
             </template>
-            <span
-              v-else
-              class="opgg-counters__empty"
-            >
-              --
-            </span>
+            <span v-else class="opgg-counters__empty"> -- </span>
           </div>
         </li>
       </ul>
 
-      <p
-        v-else-if="isLoadingTierList"
-        class="opgg-empty"
-      >
+      <p v-else-if="isLoadingTierList" class="opgg-empty">
         正在获取 OP.GG 数据...
       </p>
-      <div
-        v-else-if="tierListError"
-        class="opgg-error-state"
-      >
+      <div v-else-if="tierListError" class="opgg-error-state">
         <strong>暂时无法获取 OP.GG 数据</strong>
         <span>{{ opggErrorCopy }}</span>
-        <button
-          type="button"
-          @click="loadTierList"
-        >
-          重新获取
-        </button>
+        <button type="button" @click="loadTierList">重新获取</button>
       </div>
-      <p
-        v-else
-        class="opgg-empty"
-      >
-        没有找到匹配的英雄，换个关键词试试。
-      </p>
+      <p v-else class="opgg-empty">没有找到匹配的英雄，换个关键词试试。</p>
     </section>
 
-    <section
-      v-else
-      class="opgg-detail-card"
-    >
+    <section v-else class="opgg-detail-card">
       <template v-if="selectedChampion">
         <div class="opgg-detail-hero">
           <img
             :src="selectedChampion.iconUrl"
             :alt="selectedChampion.name"
             @error="onImageError"
-          >
+          />
           <div class="opgg-detail-identity">
             <strong>{{ selectedChampion.name }}</strong>
-            <span>{{ positionLabel }}  {{ selectedModeLabel }}</span>
+            <span>{{ positionLabel }} {{ selectedModeLabel }}</span>
           </div>
           <div class="opgg-detail-stat">
             <span>胜率</span>
@@ -227,36 +191,24 @@
           <span class="opgg-detail-tier">{{ detailSummary.tier || '-' }}</span>
         </div>
 
-        <p
-          v-if="isLoadingBuild"
-          class="opgg-empty"
-        >
+        <p v-if="isLoadingBuild" class="opgg-empty">
           正在获取 {{ selectedChampion.name }} 的英雄详情...
         </p>
-        <div
-          v-else-if="buildError"
-          class="opgg-error-state"
-        >
+        <div v-else-if="buildError" class="opgg-error-state">
           <strong>暂时无法获取英雄详情</strong>
           <span>{{ buildErrorCopy }}</span>
-          <button
-            type="button"
-            @click="loadSelectedChampionBuild"
-          >
+          <button type="button" @click="loadSelectedChampionBuild">
             重新获取
           </button>
         </div>
 
-        <div
-          v-else
-          class="opgg-detail-body"
-        >
-          <section class="opgg-build-section opgg-build-section--skills">
+        <div v-else class="opgg-detail-body">
+          <section
+            v-if="!isHextechAramMode"
+            class="opgg-build-section opgg-build-section--skills"
+          >
             <h3>技能加点</h3>
-            <div
-              v-if="championBuild?.skills"
-              class="opgg-skill-layout"
-            >
+            <div v-if="championBuild?.skills" class="opgg-skill-layout">
               <div class="opgg-skill-panel">
                 <div class="opgg-skill-priority">
                   <template
@@ -286,23 +238,34 @@
                 </div>
               </div>
               <div class="opgg-skill-summary">
-                <strong>{{ formatPercent(championBuild.skills.winRate) }}</strong>
+                <strong>{{
+                  formatPercent(championBuild.skills.winRate)
+                }}</strong>
                 <span>胜率</span>
-                <strong>{{ formatPercent(championBuild.skills.pickRate) }}</strong>
+                <strong>{{
+                  formatPercent(championBuild.skills.pickRate)
+                }}</strong>
                 <span>登场率</span>
                 <strong>{{ championBuild.skills.games }} 局游戏</strong>
                 <span>样本数</span>
               </div>
             </div>
-            <p
-              v-else
-              class="opgg-detail-muted"
-            >
-              暂无技能加点数据
-            </p>
+            <p v-else class="opgg-detail-muted">暂无技能加点数据</p>
           </section>
 
-          <section class="opgg-build-section opgg-build-section--runes opgg-build-section--full">
+          <section
+            v-if="isHextechAramMode"
+            class="opgg-build-section opgg-build-section--full"
+          >
+            <OpggAugmentRecommendations
+              :augments="championBuild?.augments ?? []"
+            />
+          </section>
+
+          <section
+            v-else
+            class="opgg-build-section opgg-build-section--runes opgg-build-section--full"
+          >
             <div class="opgg-section-title">
               <h3>符文推荐</h3>
             </div>
@@ -315,31 +278,43 @@
                   <div class="opgg-rune-preview__style-row">
                     <span
                       class="opgg-rune-preview__style"
-                      :data-tooltip="formatRuneStyleTitle('主系', selectedRuneChoice.primaryStyleName)"
+                      :data-tooltip="
+                        formatRuneStyleTitle(
+                          '主系',
+                          selectedRuneChoice.primaryStyleName,
+                        )
+                      "
                     >
                       <img
                         v-if="selectedRuneChoice.primaryStyleIconUrl"
                         :src="selectedRuneChoice.primaryStyleIconUrl"
                         :alt="selectedRuneChoice.primaryStyleName ?? ''"
                         @error="onImageError"
-                      >
+                      />
                     </span>
                     <span
                       class="opgg-rune-preview__style"
-                      :data-tooltip="formatRuneStyleTitle('副系', selectedRuneChoice.secondaryStyleName)"
+                      :data-tooltip="
+                        formatRuneStyleTitle(
+                          '副系',
+                          selectedRuneChoice.secondaryStyleName,
+                        )
+                      "
                     >
                       <img
                         v-if="selectedRuneChoice.secondaryStyleIconUrl"
                         :src="selectedRuneChoice.secondaryStyleIconUrl"
                         :alt="selectedRuneChoice.secondaryStyleName ?? ''"
                         @error="onImageError"
-                      >
+                      />
                     </span>
                   </div>
                   <div class="opgg-rune-preview__trees">
                     <div class="opgg-rune-tree opgg-rune-tree--primary">
                       <div
-                        v-for="(slot, slotIndex) in getRuneTreeSlots(selectedRuneChoice.primaryTree)"
+                        v-for="(slot, slotIndex) in getRuneTreeSlots(
+                          selectedRuneChoice.primaryTree,
+                        )"
                         :key="`primary-${slotIndex}`"
                         class="opgg-rune-tree__slot"
                       >
@@ -348,58 +323,11 @@
                           :key="`primary-${slotIndex}-${icon.id}`"
                           :class="[
                             'opgg-rune-preview__node',
-                            { 'is-selected': isRuneSelected(icon.id, selectedRuneChoice.primaryIds) },
-                          ]"
-                          :data-tooltip="formatIconTitle(icon)"
-                        >
-                          <img
-                            :src="icon.iconUrl"
-                            :alt="icon.name ?? ''"
-                            :title="formatIconTitle(icon)"
-                            @error="onImageError"
-                          >
-                        </span>
-                      </div>
-                    </div>
-
-                    <div class="opgg-rune-tree opgg-rune-tree--secondary">
-                      <div
-                        v-for="(slot, slotIndex) in getSecondaryRuneSlots(selectedRuneChoice)"
-                        :key="`secondary-${slotIndex}`"
-                        class="opgg-rune-tree__slot"
-                      >
-                        <span
-                          v-for="icon in slot"
-                          :key="`secondary-${slotIndex}-${icon.id}`"
-                          :class="[
-                            'opgg-rune-preview__node',
-                            { 'is-selected': isRuneSelected(icon.id, selectedRuneChoice.secondaryIds) },
-                          ]"
-                          :data-tooltip="formatIconTitle(icon)"
-                        >
-                          <img
-                            :src="icon.iconUrl"
-                            :alt="icon.name ?? ''"
-                            :title="formatIconTitle(icon)"
-                            @error="onImageError"
-                          >
-                        </span>
-                      </div>
-                    </div>
-
-                    <div class="opgg-rune-tree opgg-rune-tree--shards">
-                      <div
-                        v-for="(slot, slotIndex) in selectedRuneChoice.statModSlots"
-                        :key="`shard-${slotIndex}`"
-                        class="opgg-rune-tree__slot"
-                      >
-                        <span
-                          v-for="icon in slot"
-                          :key="`shard-${slotIndex}-${icon.id}`"
-                          :class="[
-                            'opgg-rune-preview__node',
                             {
-                              'is-selected': isShardSelected(icon.id, slotIndex, selectedRuneChoice.statModIds),
+                              'is-selected': isRuneSelected(
+                                icon.id,
+                                selectedRuneChoice.primaryIds,
+                              ),
                             },
                           ]"
                           :data-tooltip="formatIconTitle(icon)"
@@ -409,7 +337,72 @@
                             :alt="icon.name ?? ''"
                             :title="formatIconTitle(icon)"
                             @error="onImageError"
-                          >
+                          />
+                        </span>
+                      </div>
+                    </div>
+
+                    <div class="opgg-rune-tree opgg-rune-tree--secondary">
+                      <div
+                        v-for="(slot, slotIndex) in getSecondaryRuneSlots(
+                          selectedRuneChoice,
+                        )"
+                        :key="`secondary-${slotIndex}`"
+                        class="opgg-rune-tree__slot"
+                      >
+                        <span
+                          v-for="icon in slot"
+                          :key="`secondary-${slotIndex}-${icon.id}`"
+                          :class="[
+                            'opgg-rune-preview__node',
+                            {
+                              'is-selected': isRuneSelected(
+                                icon.id,
+                                selectedRuneChoice.secondaryIds,
+                              ),
+                            },
+                          ]"
+                          :data-tooltip="formatIconTitle(icon)"
+                        >
+                          <img
+                            :src="icon.iconUrl"
+                            :alt="icon.name ?? ''"
+                            :title="formatIconTitle(icon)"
+                            @error="onImageError"
+                          />
+                        </span>
+                      </div>
+                    </div>
+
+                    <div class="opgg-rune-tree opgg-rune-tree--shards">
+                      <div
+                        v-for="(
+                          slot, slotIndex
+                        ) in selectedRuneChoice.statModSlots"
+                        :key="`shard-${slotIndex}`"
+                        class="opgg-rune-tree__slot"
+                      >
+                        <span
+                          v-for="icon in slot"
+                          :key="`shard-${slotIndex}-${icon.id}`"
+                          :class="[
+                            'opgg-rune-preview__node',
+                            {
+                              'is-selected': isShardSelected(
+                                icon.id,
+                                slotIndex,
+                                selectedRuneChoice.statModIds,
+                              ),
+                            },
+                          ]"
+                          :data-tooltip="formatIconTitle(icon)"
+                        >
+                          <img
+                            :src="icon.iconUrl"
+                            :alt="icon.name ?? ''"
+                            :title="formatIconTitle(icon)"
+                            @error="onImageError"
+                          />
                         </span>
                       </div>
                     </div>
@@ -421,7 +414,10 @@
                 <button
                   v-for="(choice, index) in visibleRunes"
                   :key="`rune-${choice.iconUrls.join('-')}`"
-                  :class="['opgg-rune-choice-card', { 'is-active': selectedRuneIndex === index }]"
+                  :class="[
+                    'opgg-rune-choice-card',
+                    { 'is-active': selectedRuneIndex === index },
+                  ]"
                   type="button"
                   @click="selectRuneChoice(index)"
                 >
@@ -433,7 +429,7 @@
                       :alt="icon.name ?? ''"
                       :title="formatIconTitle(icon)"
                       @error="onImageError"
-                    >
+                    />
                   </div>
                   <div class="opgg-rune-choice-card__meta">
                     <strong>{{ formatPercent(choice.winRate) }}</strong>
@@ -477,12 +473,9 @@
                 :src="iconUrl"
                 alt=""
                 @error="onImageError"
-              >
+              />
             </div>
-            <div
-              v-if="itemRoutes.length > 0"
-              class="opgg-item-routes"
-            >
+            <div v-if="itemRoutes.length > 0" class="opgg-item-routes">
               <article
                 v-for="choice in itemRoutes"
                 :key="`route-${choice.ids.join('-')}`"
@@ -498,7 +491,7 @@
                       :alt="icon.name ?? ''"
                       :title="formatIconTitle(icon)"
                       @error="onImageError"
-                    >
+                    />
                     <span
                       v-if="index < getChoiceIcons(choice).length - 1"
                       class="opgg-item-route__arrow"
@@ -515,7 +508,10 @@
             </div>
           </section>
 
-          <section class="opgg-build-section opgg-build-section--counters">
+          <section
+            v-if="!isHextechAramMode"
+            class="opgg-build-section opgg-build-section--counters"
+          >
             <h3>对抗关系</h3>
             <div class="opgg-counter-columns">
               <div>
@@ -534,25 +530,19 @@
                       :alt="counter.name"
                       :title="counter.name"
                       @error="onImageError"
-                    >
+                    />
                     <strong>{{ counter.name }}</strong>
                     <span>{{ formatCounterGames(counter) }}</span>
-                    <small class="is-strong">{{ formatCounterRate(counter) }}</small>
+                    <small class="is-strong">{{
+                      formatCounterRate(counter)
+                    }}</small>
                   </article>
                 </div>
-                <p
-                  v-else
-                  class="opgg-detail-muted"
-                >
-                  暂无数据
-                </p>
+                <p v-else class="opgg-detail-muted">暂无数据</p>
               </div>
               <div>
                 <span>劣势对抗</span>
-                <div
-                  v-if="weakCounters.length > 0"
-                  class="opgg-counter-table"
-                >
+                <div v-if="weakCounters.length > 0" class="opgg-counter-table">
                   <article
                     v-for="counter in weakCounters"
                     :key="`weak-${counter.championId}`"
@@ -563,30 +553,22 @@
                       :alt="counter.name"
                       :title="counter.name"
                       @error="onImageError"
-                    >
+                    />
                     <strong>{{ counter.name }}</strong>
                     <span>{{ formatCounterGames(counter) }}</span>
-                    <small class="is-weak">{{ formatCounterRate(counter) }}</small>
+                    <small class="is-weak">{{
+                      formatCounterRate(counter)
+                    }}</small>
                   </article>
                 </div>
-                <p
-                  v-else
-                  class="opgg-detail-muted"
-                >
-                  暂无数据
-                </p>
+                <p v-else class="opgg-detail-muted">暂无数据</p>
               </div>
             </div>
           </section>
         </div>
       </template>
 
-      <p
-        v-else
-        class="opgg-empty"
-      >
-        请先在列表中选择一个英雄。
-      </p>
+      <p v-else class="opgg-empty">请先在列表中选择一个英雄。</p>
     </section>
   </section>
 </template>
@@ -602,19 +584,29 @@ import type {
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 import LeagueClientWaitingPanel from '@/components/league/LeagueClientWaitingPanel.vue';
+import OpggAugmentRecommendations from '@/components/opgg/OpggAugmentRecommendations.vue';
 import OpggChoiceList from '@/components/opgg/OpggChoiceList.vue';
 import OpggDropdown from '@/components/opgg/OpggDropdown.vue';
 import {
   isLeagueClientReady,
   shouldShowLeagueClientWaitingState,
 } from '@/composables/leagueClientConnection';
-import { resolveCurrentChampionSelection } from '@/composables/leagueAutoNavigation';
+import {
+  resolveCurrentChampionSelection,
+  resolveOpggPosition,
+} from '@/composables/leagueAutoNavigation';
 import { formatRuneApplyError } from '@/composables/runeApplyFeedback';
 import { formatLeagueDemaciaRunePageName } from '@/composables/runePageName';
 import { useLeagueStore } from '@/stores/league';
 import { useRoute } from 'vue-router';
 
-type OpggMode = 'ranked' | 'aram' | 'hextech_aram' | 'arena' | 'urf' | 'nexus_blitz';
+type OpggMode =
+  | 'ranked'
+  | 'aram'
+  | 'hextech_aram'
+  | 'arena'
+  | 'urf'
+  | 'nexus_blitz';
 type OpggRegion = 'global' | 'kr';
 type OpggPosition = 'top' | 'jungle' | 'mid' | 'adc' | 'support';
 type OpggViewMode = 'list' | 'detail';
@@ -700,58 +692,193 @@ const runeNameOverrides: Record<number, string> = {
   5011: '生命值',
 };
 
-const runeFallbackIconBase = 'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default';
-const runeAssetPrefix = `${runeFallbackIconBase}/v1/perk-images`;
+const runeAssetPrefix =
+  'league-asset://lcu/lol-game-data/assets/v1/perk-images';
 
-const secondaryRuneFallbacks: Record<number, Pick<OpggBuildIconDto, 'iconUrl' | 'name'>> = {
-  8009: { name: '气定神闲', iconUrl: `${runeAssetPrefix}/Styles/Precision/PresenceOfMind/PresenceOfMind.png` },
-  8014: { name: '致命一击', iconUrl: `${runeAssetPrefix}/Styles/Precision/CoupDeGrace/CoupDeGrace.png` },
-  8017: { name: '砍倒', iconUrl: `${runeAssetPrefix}/Styles/Precision/CutDown/CutDown.png` },
-  8105: { name: '无情猎手', iconUrl: `${runeAssetPrefix}/Styles/Domination/RelentlessHunter/RelentlessHunter.png` },
-  8106: { name: '终极猎人', iconUrl: `${runeAssetPrefix}/Styles/Domination/UltimateHunter/UltimateHunter.png` },
-  8120: { name: '幽灵魄罗', iconUrl: `${runeAssetPrefix}/Styles/Domination/GhostPoro/GhostPoro.png` },
-  8126: { name: '恶意中伤', iconUrl: `${runeAssetPrefix}/Styles/Domination/CheapShot/CheapShot.png` },
-  8135: { name: '寻宝猎人', iconUrl: `${runeAssetPrefix}/Styles/Domination/TreasureHunter/TreasureHunter.png` },
-  8136: { name: '僵尸守卫', iconUrl: `${runeAssetPrefix}/Styles/Domination/ZombieWard/ZombieWard.png` },
-  8138: { name: '眼球收集器', iconUrl: `${runeAssetPrefix}/Styles/Domination/EyeballCollection/EyeballCollection.png` },
-  8139: { name: '血之滋味', iconUrl: `${runeAssetPrefix}/Styles/Domination/TasteOfBlood/GreenTerror_TasteOfBlood.png` },
-  8143: { name: '猛然冲击', iconUrl: `${runeAssetPrefix}/Styles/Domination/SuddenImpact/SuddenImpact.png` },
-  8210: { name: '超然', iconUrl: `${runeAssetPrefix}/Styles/Sorcery/Transcendence/Transcendence.png` },
-  8224: { name: '公理秘术', iconUrl: `${runeAssetPrefix}/Styles/Sorcery/NullifyingOrb/Axiom_Arcanist.png` },
-  8226: { name: '法力流系带', iconUrl: `${runeAssetPrefix}/Styles/Sorcery/ManaflowBand/ManaflowBand.png` },
-  8232: { name: '水上行走', iconUrl: `${runeAssetPrefix}/Styles/Sorcery/Waterwalking/Waterwalking.png` },
-  8233: { name: '绝对专注', iconUrl: `${runeAssetPrefix}/Styles/Sorcery/AbsoluteFocus/AbsoluteFocus.png` },
-  8234: { name: '迅捷', iconUrl: `${runeAssetPrefix}/Styles/Sorcery/Celerity/CelerityTemp.png` },
-  8236: { name: '风暴聚集', iconUrl: `${runeAssetPrefix}/Styles/Sorcery/GatheringStorm/GatheringStorm.png` },
-  8237: { name: '焦灼', iconUrl: `${runeAssetPrefix}/Styles/Sorcery/Scorch/Scorch.png` },
-  8242: { name: '坚定', iconUrl: `${runeAssetPrefix}/Styles/Sorcery/Unflinching/Unflinching.png` },
-  8275: { name: '灵光披风', iconUrl: `${runeAssetPrefix}/Styles/Sorcery/NimbusCloak/6361.png` },
-  8299: { name: '坚毅不倒', iconUrl: `${runeAssetPrefix}/Styles/Sorcery/LastStand/LastStand.png` },
-  8304: { name: '神奇之鞋', iconUrl: `${runeAssetPrefix}/Styles/Inspiration/MagicalFootwear/MagicalFootwear.png` },
+const secondaryRuneFallbacks: Record<
+  number,
+  Pick<OpggBuildIconDto, 'iconUrl' | 'name'>
+> = {
+  8009: {
+    name: '气定神闲',
+    iconUrl: `${runeAssetPrefix}/Styles/Precision/PresenceOfMind/PresenceOfMind.png`,
+  },
+  8014: {
+    name: '致命一击',
+    iconUrl: `${runeAssetPrefix}/Styles/Precision/CoupDeGrace/CoupDeGrace.png`,
+  },
+  8017: {
+    name: '砍倒',
+    iconUrl: `${runeAssetPrefix}/Styles/Precision/CutDown/CutDown.png`,
+  },
+  8105: {
+    name: '无情猎手',
+    iconUrl: `${runeAssetPrefix}/Styles/Domination/RelentlessHunter/RelentlessHunter.png`,
+  },
+  8106: {
+    name: '终极猎人',
+    iconUrl: `${runeAssetPrefix}/Styles/Domination/UltimateHunter/UltimateHunter.png`,
+  },
+  8120: {
+    name: '幽灵魄罗',
+    iconUrl: `${runeAssetPrefix}/Styles/Domination/GhostPoro/GhostPoro.png`,
+  },
+  8126: {
+    name: '恶意中伤',
+    iconUrl: `${runeAssetPrefix}/Styles/Domination/CheapShot/CheapShot.png`,
+  },
+  8135: {
+    name: '寻宝猎人',
+    iconUrl: `${runeAssetPrefix}/Styles/Domination/TreasureHunter/TreasureHunter.png`,
+  },
+  8136: {
+    name: '僵尸守卫',
+    iconUrl: `${runeAssetPrefix}/Styles/Domination/ZombieWard/ZombieWard.png`,
+  },
+  8138: {
+    name: '眼球收集器',
+    iconUrl: `${runeAssetPrefix}/Styles/Domination/EyeballCollection/EyeballCollection.png`,
+  },
+  8139: {
+    name: '血之滋味',
+    iconUrl: `${runeAssetPrefix}/Styles/Domination/TasteOfBlood/GreenTerror_TasteOfBlood.png`,
+  },
+  8143: {
+    name: '猛然冲击',
+    iconUrl: `${runeAssetPrefix}/Styles/Domination/SuddenImpact/SuddenImpact.png`,
+  },
+  8210: {
+    name: '超然',
+    iconUrl: `${runeAssetPrefix}/Styles/Sorcery/Transcendence/Transcendence.png`,
+  },
+  8224: {
+    name: '公理秘术',
+    iconUrl: `${runeAssetPrefix}/Styles/Sorcery/NullifyingOrb/Axiom_Arcanist.png`,
+  },
+  8226: {
+    name: '法力流系带',
+    iconUrl: `${runeAssetPrefix}/Styles/Sorcery/ManaflowBand/ManaflowBand.png`,
+  },
+  8232: {
+    name: '水上行走',
+    iconUrl: `${runeAssetPrefix}/Styles/Sorcery/Waterwalking/Waterwalking.png`,
+  },
+  8233: {
+    name: '绝对专注',
+    iconUrl: `${runeAssetPrefix}/Styles/Sorcery/AbsoluteFocus/AbsoluteFocus.png`,
+  },
+  8234: {
+    name: '迅捷',
+    iconUrl: `${runeAssetPrefix}/Styles/Sorcery/Celerity/CelerityTemp.png`,
+  },
+  8236: {
+    name: '风暴聚集',
+    iconUrl: `${runeAssetPrefix}/Styles/Sorcery/GatheringStorm/GatheringStorm.png`,
+  },
+  8237: {
+    name: '焦灼',
+    iconUrl: `${runeAssetPrefix}/Styles/Sorcery/Scorch/Scorch.png`,
+  },
+  8242: {
+    name: '坚定',
+    iconUrl: `${runeAssetPrefix}/Styles/Sorcery/Unflinching/Unflinching.png`,
+  },
+  8275: {
+    name: '灵光披风',
+    iconUrl: `${runeAssetPrefix}/Styles/Sorcery/NimbusCloak/6361.png`,
+  },
+  8299: {
+    name: '坚毅不倒',
+    iconUrl: `${runeAssetPrefix}/Styles/Sorcery/LastStand/LastStand.png`,
+  },
+  8304: {
+    name: '神奇之鞋',
+    iconUrl: `${runeAssetPrefix}/Styles/Inspiration/MagicalFootwear/MagicalFootwear.png`,
+  },
   8306: {
     name: '海克斯科技闪现罗网',
     iconUrl: `${runeAssetPrefix}/Styles/Inspiration/HextechFlashtraption/HextechFlashtraption.png`,
   },
-  8313: { name: '三重补药', iconUrl: `${runeAssetPrefix}/Styles/Inspiration/PerfectTiming/AlchemistCabinet.png` },
-  8321: { name: '返现', iconUrl: `${runeAssetPrefix}/Styles/Inspiration/CashBack/CashBack2.png` },
-  8345: { name: '饼干配送', iconUrl: `${runeAssetPrefix}/Styles/Inspiration/BiscuitDelivery/BiscuitDelivery.png` },
-  8347: { name: '星界洞悉', iconUrl: `${runeAssetPrefix}/Styles/Inspiration/CosmicInsight/CosmicInsight.png` },
-  8352: { name: '时间扭曲补药', iconUrl: `${runeAssetPrefix}/Styles/Inspiration/TimeWarpTonic/TimeWarpTonic.png` },
-  8353: { name: '行近速率', iconUrl: `${runeAssetPrefix}/Styles/Resolve/ApproachVelocity/ApproachVelocity.png` },
-  8401: { name: '护盾猛击', iconUrl: `${runeAssetPrefix}/Styles/Resolve/MirrorShell/MirrorShell.png` },
-  8410: { name: '行近速率', iconUrl: `${runeAssetPrefix}/Styles/Resolve/ApproachVelocity/ApproachVelocity.png` },
-  8429: { name: '调节', iconUrl: `${runeAssetPrefix}/Styles/Resolve/Conditioning/Conditioning.png` },
-  8444: { name: '复苏之风', iconUrl: `${runeAssetPrefix}/Styles/Resolve/SecondWind/SecondWind.png` },
-  8446: { name: '爆破', iconUrl: `${runeAssetPrefix}/Styles/Resolve/Demolish/Demolish.png` },
-  8451: { name: '过度生长', iconUrl: `${runeAssetPrefix}/Styles/Resolve/Overgrowth/Overgrowth.png` },
-  8453: { name: '复苏', iconUrl: `${runeAssetPrefix}/Styles/Resolve/Revitalize/Revitalize.png` },
-  8463: { name: '生命源泉', iconUrl: `${runeAssetPrefix}/Styles/Resolve/FontOfLife/FontOfLife.png` },
-  8473: { name: '骸骨镀层', iconUrl: `${runeAssetPrefix}/Styles/Resolve/BonePlating/BonePlating.png` },
-  9101: { name: '吸收生命力', iconUrl: `${runeAssetPrefix}/Styles/Precision/AbsorbLife/AbsorbLife.png` },
-  9103: { name: '传说：血统', iconUrl: `${runeAssetPrefix}/Styles/Precision/LegendBloodline/LegendBloodline.png` },
-  9104: { name: '传说：欢欣', iconUrl: `${runeAssetPrefix}/Styles/Precision/LegendAlacrity/LegendAlacrity.png` },
-  9105: { name: '传说：急速', iconUrl: `${runeAssetPrefix}/Styles/Precision/LegendHaste/LegendHaste.png` },
-  9111: { name: '凯旋', iconUrl: `${runeAssetPrefix}/Styles/Precision/Triumph.png` },
+  8313: {
+    name: '三重补药',
+    iconUrl: `${runeAssetPrefix}/Styles/Inspiration/PerfectTiming/AlchemistCabinet.png`,
+  },
+  8321: {
+    name: '返现',
+    iconUrl: `${runeAssetPrefix}/Styles/Inspiration/CashBack/CashBack2.png`,
+  },
+  8345: {
+    name: '饼干配送',
+    iconUrl: `${runeAssetPrefix}/Styles/Inspiration/BiscuitDelivery/BiscuitDelivery.png`,
+  },
+  8347: {
+    name: '星界洞悉',
+    iconUrl: `${runeAssetPrefix}/Styles/Inspiration/CosmicInsight/CosmicInsight.png`,
+  },
+  8352: {
+    name: '时间扭曲补药',
+    iconUrl: `${runeAssetPrefix}/Styles/Inspiration/TimeWarpTonic/TimeWarpTonic.png`,
+  },
+  8353: {
+    name: '行近速率',
+    iconUrl: `${runeAssetPrefix}/Styles/Resolve/ApproachVelocity/ApproachVelocity.png`,
+  },
+  8401: {
+    name: '护盾猛击',
+    iconUrl: `${runeAssetPrefix}/Styles/Resolve/MirrorShell/MirrorShell.png`,
+  },
+  8410: {
+    name: '行近速率',
+    iconUrl: `${runeAssetPrefix}/Styles/Resolve/ApproachVelocity/ApproachVelocity.png`,
+  },
+  8429: {
+    name: '调节',
+    iconUrl: `${runeAssetPrefix}/Styles/Resolve/Conditioning/Conditioning.png`,
+  },
+  8444: {
+    name: '复苏之风',
+    iconUrl: `${runeAssetPrefix}/Styles/Resolve/SecondWind/SecondWind.png`,
+  },
+  8446: {
+    name: '爆破',
+    iconUrl: `${runeAssetPrefix}/Styles/Resolve/Demolish/Demolish.png`,
+  },
+  8451: {
+    name: '过度生长',
+    iconUrl: `${runeAssetPrefix}/Styles/Resolve/Overgrowth/Overgrowth.png`,
+  },
+  8453: {
+    name: '复苏',
+    iconUrl: `${runeAssetPrefix}/Styles/Resolve/Revitalize/Revitalize.png`,
+  },
+  8463: {
+    name: '生命源泉',
+    iconUrl: `${runeAssetPrefix}/Styles/Resolve/FontOfLife/FontOfLife.png`,
+  },
+  8473: {
+    name: '骸骨镀层',
+    iconUrl: `${runeAssetPrefix}/Styles/Resolve/BonePlating/BonePlating.png`,
+  },
+  9101: {
+    name: '吸收生命力',
+    iconUrl: `${runeAssetPrefix}/Styles/Precision/AbsorbLife/AbsorbLife.png`,
+  },
+  9103: {
+    name: '传说：血统',
+    iconUrl: `${runeAssetPrefix}/Styles/Precision/LegendBloodline/LegendBloodline.png`,
+  },
+  9104: {
+    name: '传说：欢欣',
+    iconUrl: `${runeAssetPrefix}/Styles/Precision/LegendAlacrity/LegendAlacrity.png`,
+  },
+  9105: {
+    name: '传说：急速',
+    iconUrl: `${runeAssetPrefix}/Styles/Precision/LegendHaste/LegendHaste.png`,
+  },
+  9111: {
+    name: '凯旋',
+    iconUrl: `${runeAssetPrefix}/Styles/Precision/Triumph.png`,
+  },
 };
 
 const secondaryRuneSlotIdsByStyleId: Record<number, number[][]> = {
@@ -786,25 +913,33 @@ const showTierFilter = computed(
   () => selectedMode.value === 'ranked' || selectedMode.value === 'aram',
 );
 const showPositionFilter = computed(() => selectedMode.value === 'ranked');
-const requestTier = computed(() => (showTierFilter.value ? selectedTier.value : 'all'));
+const requestTier = computed(() =>
+  showTierFilter.value ? selectedTier.value : 'all',
+);
 const requestPosition = computed(() =>
   showPositionFilter.value ? selectedPosition.value : 'none',
 );
-const isLeagueClientConnected = computed(() => isLeagueClientReady(leagueStore.clientStatus.state));
+const isLeagueClientConnected = computed(() =>
+  isLeagueClientReady(leagueStore.clientStatus.state),
+);
 const isOpggWaitingForClient = computed(() =>
   shouldShowLeagueClientWaitingState(leagueStore.clientStatus.state),
 );
 const currentSummoner = computed(() =>
-  leagueStore.currentSummonerResult?.ok ? leagueStore.currentSummonerResult.data : null,
+  leagueStore.currentSummonerResult?.ok
+    ? leagueStore.currentSummonerResult.data
+    : null,
 );
 const liveGameInfo = computed(() =>
-  leagueStore.liveGameInfoResult?.ok ? leagueStore.liveGameInfoResult.data : null,
+  leagueStore.liveGameInfoResult?.ok
+    ? leagueStore.liveGameInfoResult.data
+    : null,
 );
 const currentChampionSelection = computed(() =>
   resolveCurrentChampionSelection(liveGameInfo.value, currentSummoner.value),
 );
-const isCurrentChampionButtonDisabled = computed(() =>
-  !isLeagueClientConnected.value || isOpeningCurrentChampion.value,
+const isCurrentChampionButtonDisabled = computed(
+  () => !isLeagueClientConnected.value || isOpeningCurrentChampion.value,
 );
 const currentChampionButtonTitle = computed(() =>
   currentChampionSelection.value
@@ -822,7 +957,9 @@ const activeGameVersion = computed(() =>
     : '获取中...',
 );
 const isFallbackTierList = computed(
-  () => leagueStore.opggTierListResult?.ok && leagueStore.opggTierListResult.data.version === '基础英雄数据',
+  () =>
+    leagueStore.opggTierListResult?.ok &&
+    leagueStore.opggTierListResult.data.version === '基础英雄数据',
 );
 const tierListError = computed(() =>
   leagueStore.opggTierListResult && !leagueStore.opggTierListResult.ok
@@ -847,38 +984,44 @@ const filteredChampions = computed(() => {
     champion.name.toLocaleLowerCase().includes(keyword),
   );
 });
-const selectedChampion = computed(() =>
-  tierList.value.find((champion) => champion.championId === selectedChampionId.value) ??
-  fallbackSelectedChampion.value,
+const selectedChampion = computed(
+  () =>
+    tierList.value.find(
+      (champion) => champion.championId === selectedChampionId.value,
+    ) ?? fallbackSelectedChampion.value,
 );
-const fallbackSelectedChampion = computed<OpggChampionTierEntryDto | null>(() => {
-  if (
-    !leagueStore.opggChampionBuildResult?.ok ||
-    leagueStore.opggChampionBuildResult.data.summary.championId !== selectedChampionId.value
-  ) {
-    return null;
-  }
+const fallbackSelectedChampion = computed<OpggChampionTierEntryDto | null>(
+  () => {
+    if (
+      !leagueStore.opggChampionBuildResult?.ok ||
+      leagueStore.opggChampionBuildResult.data.summary.championId !==
+        selectedChampionId.value
+    ) {
+      return null;
+    }
 
-  const summary = leagueStore.opggChampionBuildResult.data.summary;
-  return {
-    championId: summary.championId,
-    name: summary.name,
-    iconUrl: summary.iconUrl,
-    rank: summary.rank ?? 0,
-    tier: summary.tier ?? 0,
-    position: summary.position,
-    winRate: summary.winRate,
-    pickRate: summary.pickRate,
-    banRate: summary.banRate,
-    counters: leagueStore.opggChampionBuildResult.data.counters.weakAgainst,
-  };
-});
+    const summary = leagueStore.opggChampionBuildResult.data.summary;
+    return {
+      championId: summary.championId,
+      name: summary.name,
+      iconUrl: summary.iconUrl,
+      rank: summary.rank ?? 0,
+      tier: summary.tier ?? 0,
+      position: summary.position,
+      winRate: summary.winRate,
+      pickRate: summary.pickRate,
+      banRate: summary.banRate,
+      counters: leagueStore.opggChampionBuildResult.data.counters.weakAgainst,
+    };
+  },
+);
 const championBuild = computed(() => {
   if (!leagueStore.opggChampionBuildResult?.ok || !selectedChampion.value) {
     return null;
   }
 
-  return leagueStore.opggChampionBuildResult.data.summary.championId === selectedChampion.value.championId
+  return leagueStore.opggChampionBuildResult.data.summary.championId ===
+    selectedChampion.value.championId
     ? leagueStore.opggChampionBuildResult.data
     : null;
 });
@@ -895,24 +1038,35 @@ const buildErrorCopy = computed(() => {
 
   return 'OP.GG 暂时没有返回这个英雄的详情数据。';
 });
-const detailSummary = computed(() => championBuild.value?.summary ?? selectedChampion.value);
-const visibleRunes = computed(() => championBuild.value?.runes.slice(0, 3) ?? []);
-const selectedRuneChoice = computed(
-  () => visibleRunes.value[selectedRuneIndex.value] ?? visibleRunes.value[0] ?? null,
+const detailSummary = computed(
+  () => championBuild.value?.summary ?? selectedChampion.value,
 );
-const strongCounters = computed(() => championBuild.value?.counters.strongAgainst.slice(0, 10) ?? []);
+const visibleRunes = computed(
+  () => championBuild.value?.runes.slice(0, 3) ?? [],
+);
+const selectedRuneChoice = computed(
+  () =>
+    visibleRunes.value[selectedRuneIndex.value] ??
+    visibleRunes.value[0] ??
+    null,
+);
+const strongCounters = computed(
+  () => championBuild.value?.counters.strongAgainst.slice(0, 10) ?? [],
+);
 const weakCounters = computed(() =>
   (championBuild.value?.counters.weakAgainst.length
     ? championBuild.value.counters.weakAgainst
-    : selectedChampion.value?.counters ?? []
+    : (selectedChampion.value?.counters ?? [])
   ).slice(0, 10),
 );
 const itemRoutes = computed(() =>
   championBuild.value?.items.routes?.length
     ? championBuild.value.items.routes.slice(0, 5)
-    : championBuild.value?.items.core.slice(0, 5) ?? [],
+    : (championBuild.value?.items.core.slice(0, 5) ?? []),
 );
-const viewModeSwitchLabel = computed(() => (viewMode.value === 'list' ? '切换到详情' : '切换到列表'));
+const viewModeSwitchLabel = computed(() =>
+  viewMode.value === 'list' ? '切换到详情' : '切换到列表',
+);
 const viewModeSwitchTitle = computed(() =>
   viewMode.value === 'list' ? '显示当前英雄详情' : '返回梯队列表',
 );
@@ -922,14 +1076,19 @@ const viewModeSwitchIconClass = computed(() =>
     : 'opgg-view-switch__list-icon',
 );
 const selectedModeLabel = computed(
-  () => modes.find((mode) => mode.value === selectedMode.value)?.label ?? 'OP.GG',
+  () =>
+    modes.find((mode) => mode.value === selectedMode.value)?.label ?? 'OP.GG',
 );
+const isHextechAramMode = computed(() => selectedMode.value === 'hextech_aram');
 const positionLabel = computed(() => {
   if (!showPositionFilter.value) {
     return selectedModeLabel.value;
   }
 
-  return positions.find((position) => position.value === selectedPosition.value)?.label ?? '全部位置';
+  return (
+    positions.find((position) => position.value === selectedPosition.value)
+      ?.label ?? '全部位置'
+  );
 });
 
 watch(
@@ -965,7 +1124,8 @@ watch(filteredChampions, (champions) => {
     !shouldLoadDefaultBuild &&
     selectedChampion.value &&
     (!leagueStore.opggChampionBuildResult?.ok ||
-      leagueStore.opggChampionBuildResult.data.summary.championId !== selectedChampion.value.championId)
+      leagueStore.opggChampionBuildResult.data.summary.championId !==
+        selectedChampion.value.championId)
   ) {
     shouldLoadDefaultBuild = true;
   }
@@ -983,6 +1143,18 @@ watch(
 );
 
 watch(
+  () => currentChampionSelection.value?.selectedPosition,
+  (position) => {
+    // Champion-select events carry the player's assigned role before a pick is
+    // locked, so keep OP.GG's ranked query aligned with the live client state.
+    if (position && selectedMode.value === 'ranked') {
+      selectedPosition.value = resolveOpggPosition(position) as OpggPosition;
+    }
+  },
+  { immediate: true },
+);
+
+watch(
   visibleRunes,
   (runes) => {
     if (runes.length === 0) {
@@ -990,7 +1162,10 @@ watch(
       return;
     }
 
-    if (selectedRuneIndex.value < 0 || selectedRuneIndex.value >= runes.length) {
+    if (
+      selectedRuneIndex.value < 0 ||
+      selectedRuneIndex.value >= runes.length
+    ) {
       selectedRuneIndex.value = 0;
     }
   },
@@ -998,7 +1173,14 @@ watch(
 );
 
 watch(
-  [viewMode, selectedChampionId, selectedMode, selectedRegion, selectedTier, selectedPosition],
+  [
+    viewMode,
+    selectedChampionId,
+    selectedMode,
+    selectedRegion,
+    selectedTier,
+    selectedPosition,
+  ],
   async () => {
     if (isLeagueClientConnected.value && viewMode.value === 'detail') {
       await loadSelectedChampionBuild();
@@ -1045,7 +1227,10 @@ async function loadTierList() {
 async function applyRouteSelection() {
   const nextChampionId = parsePositiveNumberQuery(route.query.championId);
   const nextMode = parseOptionQuery<OpggMode>(route.query.mode, modes);
-  const nextPosition = parseOptionQuery<OpggPosition>(route.query.position, positions);
+  const nextPosition = parseOptionQuery<OpggPosition>(
+    route.query.position,
+    positions,
+  );
 
   if (nextMode) {
     selectedMode.value = nextMode;
@@ -1102,6 +1287,11 @@ async function openCurrentChampionDetail() {
     }
 
     selectedChampionId.value = selection.championId;
+    if (selection.selectedPosition && selectedMode.value === 'ranked') {
+      selectedPosition.value = resolveOpggPosition(
+        selection.selectedPosition,
+      ) as OpggPosition;
+    }
     viewMode.value = 'detail';
     await loadSelectedChampionBuild();
   } finally {
@@ -1155,7 +1345,10 @@ function parsePositiveNumberQuery(value: unknown) {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-function parseOptionQuery<T extends string>(value: unknown, options: Array<SelectOption<T>>) {
+function parseOptionQuery<T extends string>(
+  value: unknown,
+  options: Array<SelectOption<T>>,
+) {
   if (typeof value !== 'string') {
     return null;
   }
@@ -1163,7 +1356,9 @@ function parseOptionQuery<T extends string>(value: unknown, options: Array<Selec
   return options.some((option) => option.value === value) ? (value as T) : null;
 }
 
-function getChoiceIcons(choice: OpggChampionBuildChoiceDto): OpggBuildIconDto[] {
+function getChoiceIcons(
+  choice: OpggChampionBuildChoiceDto,
+): OpggBuildIconDto[] {
   if (choice.iconDetails?.length > 0) {
     return choice.iconDetails;
   }
@@ -1175,7 +1370,9 @@ function getChoiceIcons(choice: OpggChampionBuildChoiceDto): OpggBuildIconDto[] 
 }
 
 function formatIconTitle(icon: OpggBuildIconDto) {
-  return [formatKnownRuneName(icon), icon.description].filter(Boolean).join('\n');
+  return [formatKnownRuneName(icon), icon.description]
+    .filter(Boolean)
+    .join('\n');
 }
 
 function formatKnownRuneName(icon: OpggBuildIconDto) {
@@ -1191,15 +1388,24 @@ function getRuneTreeSlots(tree: OpggChampionRuneChoiceDto['primaryTree']) {
 }
 
 function getSecondaryRuneSlots(choice: OpggChampionRuneChoiceDto) {
-  const slots = getRuneTreeSlots(choice.secondaryTree).map((slot) => slot.slice(0, 3));
+  const slots = getRuneTreeSlots(choice.secondaryTree).map((slot) =>
+    slot.slice(0, 3),
+  );
   if (slots.length >= 3) {
     return slots.slice(0, 3);
   }
 
-  const knownIcons = new Map(slots.flatMap((slot) => slot.map((icon) => [icon.id, icon])));
-  const completeSlots = secondaryRuneSlotIdsByStyleId[choice.secondaryTree?.id ?? 0];
+  const knownIcons = new Map(
+    slots.flatMap((slot) => slot.map((icon) => [icon.id, icon])),
+  );
+  const completeSlots =
+    secondaryRuneSlotIdsByStyleId[choice.secondaryTree?.id ?? 0];
   if (completeSlots) {
-    return completeSlots.map((slot) => slot.map((runeId) => knownIcons.get(runeId) ?? createFallbackRuneIcon(runeId)));
+    return completeSlots.map((slot) =>
+      slot.map(
+        (runeId) => knownIcons.get(runeId) ?? createFallbackRuneIcon(runeId),
+      ),
+    );
   }
 
   return slots;
@@ -1218,7 +1424,11 @@ function isRuneSelected(runeId: number, selectedIds: number[]) {
   return selectedIds.includes(runeId);
 }
 
-function isShardSelected(runeId: number, slotIndex: number, selectedIds: number[]) {
+function isShardSelected(
+  runeId: number,
+  slotIndex: number,
+  selectedIds: number[],
+) {
   return selectedIds[slotIndex] === runeId;
 }
 
@@ -1227,7 +1437,9 @@ function formatCounterGames(counter: OpggChampionCounterDto) {
 }
 
 function formatCounterRate(counter: OpggChampionCounterDto) {
-  return typeof counter.winRate === 'number' && counter.winRate > 0 ? formatPercent(counter.winRate) : '--';
+  return typeof counter.winRate === 'number' && counter.winRate > 0
+    ? formatPercent(counter.winRate)
+    : '--';
 }
 
 async function applySelectedRunePage() {
@@ -1253,17 +1465,29 @@ async function applySelectedRunePage() {
     });
 
     if (result.ok) {
-      showRuneApplyMessage('应用成功', '符文已应用到客户端，当前符文页已更新。', 'success');
+      showRuneApplyMessage(
+        '应用成功',
+        '符文已应用到客户端，当前符文页已更新。',
+        'success',
+      );
       return;
     }
 
-    showRuneApplyMessage('应用失败', formatRuneApplyError(result.error), 'error');
+    showRuneApplyMessage(
+      '应用失败',
+      formatRuneApplyError(result.error),
+      'error',
+    );
   } finally {
     isApplyingRunePage.value = false;
   }
 }
 
-function showRuneApplyMessage(title: string, message: string, tone: 'success' | 'error') {
+function showRuneApplyMessage(
+  title: string,
+  message: string,
+  tone: 'success' | 'error',
+) {
   runeApplyTitle.value = title;
   runeApplyMessage.value = message;
   runeApplyTone.value = tone;

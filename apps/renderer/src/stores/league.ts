@@ -34,11 +34,35 @@ const fallbackSnapshot: LeagueDashboardSnapshotDto = {
 const fallbackAutomationStatus: AutomationStatus = {
   autoAcceptEnabled: false,
   autoAcceptReadyCheckDelaySeconds: 0,
-  autoAcceptTradeRequestsEnabled: false,
+  autoReconnectEnabled: false,
+  autoAcceptChampionTradeRequestsEnabled: false,
+  autoAcceptPositionSwapRequestsEnabled: false,
   autoBanChampionEnabled: false,
+  autoBanChampionDelaySeconds: 0,
+  skipAutoBanWhenTeammatePreselected: false,
   autoHoverChampionEnabled: false,
+  lockHoverChampionAtTimerEnd: false,
   banChampionId: null,
-  hoverChampionId: null,
+  banPreferences: {
+    defaultChampionId: null,
+    championIdByPosition: {
+      TOP: null,
+      JUNGLE: null,
+      MIDDLE: null,
+      BOTTOM: null,
+      UTILITY: null,
+    },
+  },
+  hoverPreferences: {
+    defaultChampionIds: [],
+    championIdsByPosition: {
+      TOP: [],
+      JUNGLE: [],
+      MIDDLE: [],
+      BOTTOM: [],
+      UTILITY: [],
+    },
+  },
   lastAction: null,
   lastError: null,
 };
@@ -66,7 +90,8 @@ export const useLeagueStore = defineStore('league', {
       entries: OpggChampionTierEntryDto[];
     }> | null,
     opggChampionBuildResult: null as Result<OpggChampionBuildDto> | null,
-    connectionDiagnosticsResult: null as Result<LeagueConnectionDiagnosticsDto> | null,
+    connectionDiagnosticsResult:
+      null as Result<LeagueConnectionDiagnosticsDto> | null,
     automationStatus: fallbackAutomationStatus as AutomationStatus,
   }),
   actions: {
@@ -99,11 +124,12 @@ export const useLeagueStore = defineStore('league', {
           'Failed to load gameflow phase.',
         ),
         safeBridgeCall(
-          () => callOptionalBridgeMethod<LeagueConnectionDiagnosticsDto>(
-            'getConnectionDiagnostics',
-            'LEAGUE_CONNECTION_DIAGNOSTICS_UNAVAILABLE',
-            'Connection diagnostics bridge method is not available.',
-          ),
+          () =>
+            callOptionalBridgeMethod<LeagueConnectionDiagnosticsDto>(
+              'getConnectionDiagnostics',
+              'LEAGUE_CONNECTION_DIAGNOSTICS_UNAVAILABLE',
+              'Connection diagnostics bridge method is not available.',
+            ),
           'LEAGUE_CONNECTION_DIAGNOSTICS_FAILED',
           'Failed to load League connection diagnostics.',
         ),
@@ -134,53 +160,53 @@ export const useLeagueStore = defineStore('league', {
         automationResult,
         matchHistoryResult,
         connectionDiagnosticsResult,
-      ] =
-        await Promise.all([
-          safeBridgeCall(
-            () => getBridge().getLeagueDashboardSnapshot(),
-            'LEAGUE_DASHBOARD_SNAPSHOT_FAILED',
-            'Failed to load League dashboard snapshot.',
-          ),
-          safeBridgeCall(
-            () => getBridge().getCurrentSummoner(),
-            'LEAGUE_CURRENT_SUMMONER_FAILED',
-            'Failed to load current summoner.',
-          ),
-          safeBridgeCall(
-            () => getBridge().getCurrentSummonerRankedStats(),
-            'LEAGUE_RANKED_STATS_FAILED',
-            'Failed to load current summoner ranked stats.',
-          ),
-          safeBridgeCall(
-            () => getBridge().getGameflowPhase(),
-            'LEAGUE_GAMEFLOW_FAILED',
-            'Failed to load gameflow phase.',
-          ),
-          safeBridgeCall(
-            () => getBridge().getReadyCheckState(),
-            'LEAGUE_READY_CHECK_FAILED',
-            'Failed to load ready check state.',
-          ),
-          safeBridgeCall(
-            () => getBridge().getAutomationStatus(),
-            'LEAGUE_AUTOMATION_STATUS_FAILED',
-            'Failed to load automation status.',
-          ),
-          safeBridgeCall(
-            () => getBridge().getCurrentSummonerMatchHistory(),
-            'LEAGUE_MATCH_HISTORY_FAILED',
-            'Failed to load current summoner match history.',
-          ),
-          safeBridgeCall(
-            () => callOptionalBridgeMethod<LeagueConnectionDiagnosticsDto>(
+      ] = await Promise.all([
+        safeBridgeCall(
+          () => getBridge().getLeagueDashboardSnapshot(),
+          'LEAGUE_DASHBOARD_SNAPSHOT_FAILED',
+          'Failed to load League dashboard snapshot.',
+        ),
+        safeBridgeCall(
+          () => getBridge().getCurrentSummoner(),
+          'LEAGUE_CURRENT_SUMMONER_FAILED',
+          'Failed to load current summoner.',
+        ),
+        safeBridgeCall(
+          () => getBridge().getCurrentSummonerRankedStats(),
+          'LEAGUE_RANKED_STATS_FAILED',
+          'Failed to load current summoner ranked stats.',
+        ),
+        safeBridgeCall(
+          () => getBridge().getGameflowPhase(),
+          'LEAGUE_GAMEFLOW_FAILED',
+          'Failed to load gameflow phase.',
+        ),
+        safeBridgeCall(
+          () => getBridge().getReadyCheckState(),
+          'LEAGUE_READY_CHECK_FAILED',
+          'Failed to load ready check state.',
+        ),
+        safeBridgeCall(
+          () => getBridge().getAutomationStatus(),
+          'LEAGUE_AUTOMATION_STATUS_FAILED',
+          'Failed to load automation status.',
+        ),
+        safeBridgeCall(
+          () => getBridge().getCurrentSummonerMatchHistory(),
+          'LEAGUE_MATCH_HISTORY_FAILED',
+          'Failed to load current summoner match history.',
+        ),
+        safeBridgeCall(
+          () =>
+            callOptionalBridgeMethod<LeagueConnectionDiagnosticsDto>(
               'getConnectionDiagnostics',
               'LEAGUE_CONNECTION_DIAGNOSTICS_UNAVAILABLE',
               'Connection diagnostics bridge method is not available.',
             ),
-            'LEAGUE_CONNECTION_DIAGNOSTICS_FAILED',
-            'Failed to load League connection diagnostics.',
-          ),
-        ]);
+          'LEAGUE_CONNECTION_DIAGNOSTICS_FAILED',
+          'Failed to load League connection diagnostics.',
+        ),
+      ]);
 
       if (snapshotResult.ok) {
         this.snapshot = snapshotResult.data;
@@ -263,7 +289,10 @@ export const useLeagueStore = defineStore('league', {
       options: { append?: boolean } = {},
     ) {
       this.searchedSummoner = displayName ?? puuid;
-      const result = await getBridge().getSummonerMatchHistoryByPuuid(puuid, page);
+      const result = await getBridge().getSummonerMatchHistoryByPuuid(
+        puuid,
+        page,
+      );
       this.searchedMatchHistoryResult = mergeMatchHistoryResult(
         this.searchedMatchHistoryResult,
         result,
@@ -282,23 +311,24 @@ export const useLeagueStore = defineStore('league', {
       );
     },
     async loadCareerByPuuid(puuid: string) {
-      const [summonerResult, rankedStatsResult, matchHistoryResult] = await Promise.all([
-        safeBridgeCall(
-          () => getBridge().getSummonerByPuuid(puuid),
-          'LEAGUE_SUMMONER_BY_PUUID_FAILED',
-          'Failed to load summoner profile by puuid.',
-        ),
-        safeBridgeCall(
-          () => getBridge().getRankedStatsByPuuid(puuid),
-          'LEAGUE_RANKED_STATS_BY_PUUID_FAILED',
-          'Failed to load ranked stats by puuid.',
-        ),
-        safeBridgeCall(
-          () => getBridge().getSummonerMatchHistoryByPuuid(puuid),
-          'LEAGUE_MATCH_HISTORY_BY_PUUID_FAILED',
-          'Failed to load summoner match history by puuid.',
-        ),
-      ]);
+      const [summonerResult, rankedStatsResult, matchHistoryResult] =
+        await Promise.all([
+          safeBridgeCall(
+            () => getBridge().getSummonerByPuuid(puuid),
+            'LEAGUE_SUMMONER_BY_PUUID_FAILED',
+            'Failed to load summoner profile by puuid.',
+          ),
+          safeBridgeCall(
+            () => getBridge().getRankedStatsByPuuid(puuid),
+            'LEAGUE_RANKED_STATS_BY_PUUID_FAILED',
+            'Failed to load ranked stats by puuid.',
+          ),
+          safeBridgeCall(
+            () => getBridge().getSummonerMatchHistoryByPuuid(puuid),
+            'LEAGUE_MATCH_HISTORY_BY_PUUID_FAILED',
+            'Failed to load summoner match history by puuid.',
+          ),
+        ]);
 
       this.viewedCareerSummonerResult = summonerResult;
       this.viewedCareerRankedStatsResult = rankedStatsResult;
@@ -347,7 +377,10 @@ export const useLeagueStore = defineStore('league', {
         'LEAGUE_LIVE_GAME_INFO_FAILED',
         'Failed to load live game info.',
       );
-      this.liveGameInfoResult = mergeLiveGameInfoResult(this.liveGameInfoResult, result);
+      this.liveGameInfoResult = mergeLiveGameInfoResult(
+        this.liveGameInfoResult,
+        result,
+      );
     },
     async loadOpggTierList(
       region: string,
@@ -405,7 +438,9 @@ export const useLeagueStore = defineStore('league', {
         'Failed to load OP.GG champion build.',
       );
     },
-    async applyRunePage(request: ApplyRunePageRequestDto): Promise<Result<ApplyRunePageResultDto>> {
+    async applyRunePage(
+      request: ApplyRunePageRequestDto,
+    ): Promise<Result<ApplyRunePageResultDto>> {
       return await safeBridgeCall(
         () =>
           callOptionalBridgeMethod<ApplyRunePageResultDto>(
@@ -462,7 +497,9 @@ async function callOptionalBridgeMethod<T>(
     };
   }
 
-  return await (method as (...runtimeArgs: unknown[]) => Promise<Result<T>>)(...args);
+  return await (method as (...runtimeArgs: unknown[]) => Promise<Result<T>>)(
+    ...args,
+  );
 }
 
 export function mergeMatchHistoryResult(
@@ -503,7 +540,10 @@ export function mergeLiveGameInfoResult(
     return nextResult;
   }
 
-  if (nextResult.data.phase !== 'EndOfGame' || hasLiveGamePlayers(nextResult.data)) {
+  if (
+    nextResult.data.phase !== 'EndOfGame' ||
+    hasLiveGamePlayers(nextResult.data)
+  ) {
     return nextResult;
   }
 

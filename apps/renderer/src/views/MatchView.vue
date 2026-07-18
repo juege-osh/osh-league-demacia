@@ -2,9 +2,7 @@
   <section class="page-panel live-game-view live-game-seraphine">
     <header class="live-game-header">
       <div>
-        <p class="eyebrow">
-          对局信息
-        </p>
+        <p class="eyebrow">对局信息</p>
         <h1>当前对局</h1>
         <p>
           {{ statusCopy }}
@@ -45,14 +43,14 @@
 
     <LeagueClientWaitingPanel v-if="isWaitingForLeagueClient" />
 
-    <section
-      v-else
-      class="live-game-team-tabs"
-    >
+    <section v-else class="live-game-team-tabs">
       <button
         v-for="team in teams"
         :key="team.side"
-        :class="['live-game-team-tab', { 'is-active': activeSide === team.side }]"
+        :class="[
+          'live-game-team-tab',
+          { 'is-active': activeSide === team.side },
+        ]"
         :disabled="!team.available"
         type="button"
         @click="activeSide = team.side"
@@ -70,7 +68,10 @@
         <button
           v-for="player in activeTeam.players"
           :key="player.puuid ?? player.displayName"
-          :class="['live-game-summary-card', selectedPlayerKey === getPlayerKey(player) ? 'is-active' : '']"
+          :class="[
+            'live-game-summary-card',
+            selectedPlayerKey === getPlayerKey(player) ? 'is-active' : '',
+          ]"
           type="button"
           @click="selectPlayer(player)"
         >
@@ -79,7 +80,7 @@
             :src="player.championIconUrl || fallbackChampionIcon"
             :alt="player.championName"
             @error="onImageError"
-          >
+          />
 
           <div class="live-game-summary-card__body">
             <strong>
@@ -88,7 +89,8 @@
                 v-if="player.matchHistoryHidden"
                 class="live-game-lock-badge"
                 title="该玩家可能隐藏了战绩"
-              >🔒</span>
+                >🔒</span
+              >
             </strong>
             <span>{{ player.championName }}</span>
             <span>KDA: {{ player.recentSummary.kda.toFixed(2) }}</span>
@@ -115,14 +117,17 @@
                   v-if="player.matchHistoryHidden"
                   class="live-game-lock-badge"
                   title="该玩家可能隐藏了战绩"
-                >🔒</span>
+                  >🔒</span
+                >
               </strong>
               <span>{{ player.championName }}</span>
             </button>
 
             <div class="live-game-match-column__list">
               <div
-                v-if="player.matchHistoryHidden && player.recentMatches.length === 0"
+                v-if="
+                  player.matchHistoryHidden && player.recentMatches.length === 0
+                "
                 class="live-game-mini-match live-game-mini-match--locked"
               >
                 <span class="live-game-mini-match__lock">🔒</span>
@@ -134,7 +139,10 @@
               <button
                 v-for="match in player.recentMatches.slice(0, 5)"
                 :key="match.matchId"
-                :class="['live-game-mini-match', match.win ? 'is-win' : 'is-loss']"
+                :class="[
+                  'live-game-mini-match',
+                  match.win ? 'is-win' : 'is-loss',
+                ]"
                 type="button"
                 @click="openMatchHistory(player, match.matchId)"
               >
@@ -142,12 +150,16 @@
                   :src="match.championIconUrl || fallbackChampionIcon"
                   :alt="match.championName"
                   @error="onImageError"
-                >
+                />
                 <div>
                   <strong>{{ match.queueLabel ?? match.queueType }}</strong>
                   <span>{{ formatShortDate(match.gameCreation) }}</span>
                 </div>
-                <span>{{ match.kills }}/{{ match.deaths }}/{{ match.assists }}</span>
+                <span
+                  >{{ match.kills }}/{{ match.deaths }}/{{
+                    match.assists
+                  }}</span
+                >
               </button>
             </div>
           </article>
@@ -155,10 +167,7 @@
       </section>
     </section>
 
-    <section
-      v-else-if="!isWaitingForLeagueClient"
-      class="live-game-empty"
-    >
+    <section v-else-if="!isWaitingForLeagueClient" class="live-game-empty">
       <h2>{{ emptyTitle }}</h2>
       <p>{{ emptyCopy }}</p>
     </section>
@@ -166,8 +175,18 @@
 </template>
 
 <script setup lang="ts">
-import type { LiveGamePlayerDto, LiveGameTeamSide } from '@league-demacia/shared';
-import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
+import type {
+  LiveGamePlayerDto,
+  LiveGameTeamSide,
+} from '@league-demacia/shared';
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+  watchEffect,
+} from 'vue';
 import { useRouter } from 'vue-router';
 
 import LeagueClientWaitingPanel from '@/components/league/LeagueClientWaitingPanel.vue';
@@ -182,10 +201,12 @@ const router = useRouter();
 const activeSide = ref<LiveGameTeamSide>('ally');
 const selectedPlayerKey = ref('');
 const fallbackChampionIcon =
-  'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/champion-icons/-1.png';
+  'league-asset://lcu/lol-game-data/assets/v1/champion-icons/-1.png';
 let refreshTimer: number | undefined;
 
-const isLeagueClientConnected = computed(() => isLeagueClientReady(leagueStore.clientStatus.state));
+const isLeagueClientConnected = computed(() =>
+  isLeagueClientReady(leagueStore.clientStatus.state),
+);
 const isWaitingForLeagueClient = computed(() =>
   shouldShowLeagueClientWaitingState(leagueStore.clientStatus.state),
 );
@@ -201,11 +222,15 @@ const liveGameError = computed(() =>
 );
 const teams = computed(() => liveInfo.value?.teams ?? []);
 const activeTeam = computed(
-  () => teams.value.find((team) => team.side === activeSide.value) ?? teams.value[0],
+  () =>
+    teams.value.find((team) => team.side === activeSide.value) ??
+    teams.value[0],
 );
 const selectedPlayer = computed(
   () =>
-    activeTeam.value?.players.find((player) => getPlayerKey(player) === selectedPlayerKey.value) ??
+    activeTeam.value?.players.find(
+      (player) => getPlayerKey(player) === selectedPlayerKey.value,
+    ) ??
     activeTeam.value?.players[0] ??
     null,
 );
@@ -245,8 +270,12 @@ const emptyCopy = computed(() =>
 );
 
 watchEffect(() => {
-  if (!activeTeam.value?.available && teams.value.some((team) => team.available)) {
-    activeSide.value = teams.value.find((team) => team.available)?.side ?? 'ally';
+  if (
+    !activeTeam.value?.available &&
+    teams.value.some((team) => team.available)
+  ) {
+    activeSide.value =
+      teams.value.find((team) => team.available)?.side ?? 'ally';
   }
 
   if (!selectedPlayer.value && activeTeam.value?.players[0]) {

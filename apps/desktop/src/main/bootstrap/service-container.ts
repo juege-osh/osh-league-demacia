@@ -20,6 +20,18 @@ export function createServiceContainer(appVersion: string) {
   const configStore = createInMemoryConfigStore();
   const lockfileReader = createWindowsLeagueLockfileReader();
   const leagueClientProvider = createLcuLeagueClientProvider(lockfileReader);
+  // This remote catalog never reads the LCU lockfile, so warm it without
+  // delaying window creation or requiring League to be running.
+  void leagueClientProvider.getAramMayhemAugmentCatalog().then(
+    (result) => {
+      if (!result.ok) {
+        logger.error('Failed to prefetch the ARAM: Mayhem augment catalog.', result.error);
+      }
+    },
+    (error) => {
+      logger.error('Failed to prefetch the ARAM: Mayhem augment catalog.', error);
+    },
+  );
   const dashboardService = createDashboardService(leagueClientProvider);
   const matchHistoryService = createMatchHistoryService(leagueClientProvider);
   const leagueConnectionDiagnosticsService =
